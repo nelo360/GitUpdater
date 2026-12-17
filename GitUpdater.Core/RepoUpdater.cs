@@ -7,6 +7,7 @@ public sealed record ActionOutcome(bool Ok, string Message);
 /// <summary>
 /// Actualiza un repositorio de forma segura: solo avanza la rama cuando es un fast-forward.
 /// Nunca crea commits de fusión, ni hace rebase, ni deja el repositorio a medias por su cuenta.
+/// Las acciones que modifican algo más (push, stash, fusión…) solo se ejecutan cuando el usuario las pide.
 /// </summary>
 public sealed class RepoUpdater
 {
@@ -33,11 +34,19 @@ public sealed class RepoUpdater
 
     private Task<GitResult> Git(string repo, CancellationToken ct, params string[] args) => _git.RunAsync(repo, args, ct);
 
-    public async Task<RepoResult> UpdateAsync(string repo, CancellationToken ct = default)
+    // ── Actualizar y comprobar ───────────────────────────────────────────────────
+
+    /// <summary>Hace pull (solo fast-forward).</summary>
+    public Task<RepoResult> UpdateAsync(string repo, CancellationToken ct = default) => SafeAsync(repo, ct, UpdateCoreAsync);
+
+    /// <summary>Consulta el servidor (fetch) y cuenta los commits por subir y por bajar, sin tocar la rama.</summary>
+    public Task<RepoResult> CheckAsync(string repo, CancellationToken ct = default) => SafeAsync(repo, ct, CheckCoreAsync);
+
+    private async Task<RepoResult> SafeAsync(string repo, CancellationToken ct, Func<string, CancellationToken, Task<RepoResult>> core)
     {
         try
         {
-            var result = await UpdateCoreAsync(repo, ct);
+            var result = await core(repo, ct);
             result.Path = repo;
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
@@ -52,25 +61,33 @@ public sealed class RepoUpdater
         }
     }
 
-    private async Task<RepoResult> UpdateCoreAsync(string repo, CancellationToken ct)
+    /// <summary>Comprobaciones previas comunes. Si devuelve un resultado, no hay nada más que hacer.</summary>
+    private async Task<(RepoResult? Early, RepoState? State)> PreflightAsync(string repo, CancellationToken ct)
     {
         var (state, statusRes) = await ReadStateAsync(repo, ct);
-        if (state is null) return Make(RepoStatus.Error, Clean(statusRes.Message));
+        if (state is null) return (Make(RepoStatus.Error, Clean(statusRes.Message)), null);
 
         var branch = state.Branch ?? "";
-        RepoResult Done(RepoStatus s, string detail) => Make(s, detail, branch);
-
         if (state.Unmerged.Count > 0)
-            return Done(RepoStatus.Conflict, "Ya tenía conflictos sin resolver:\n" + string.Join("\n", state.Unmerged));
+            return (Make(RepoStatus.Conflict, "Ya tenía conflictos sin resolver:\n" + string.Join("\n", state.Unmerged), branch), state);
 
         if ((await Git(repo, ct, "remote")).Text.Length == 0)
-            return await WithWarnings(repo, Done(RepoStatus.Skipped, "No tiene remoto configurado."), ct);
+            return (await WithWarnings(repo, Make(RepoStatus.Skipped, "No tiene remoto configurado.", branch), ct), state);
         if (state.Branch is null)
-            return await WithWarnings(repo, Done(RepoStatus.Skipped, "HEAD suelto: no está en ninguna rama (o hay un rebase en curso)."), ct);
+            return (await WithWarnings(repo, Make(RepoStatus.Skipped, "HEAD suelto: no está en ninguna rama (o hay un rebase en curso).", branch), ct), state);
         if (state.Oid is null)
-            return await WithWarnings(repo, Done(RepoStatus.Skipped, "Todavía no tiene ningún commit."), ct);
+            return (await WithWarnings(repo, Make(RepoStatus.Skipped, "Todavía no tiene ningún commit.", branch), ct), state);
         if (!(await Git(repo, ct, "config", "--get", $"branch.{state.Branch}.merge")).Ok)
-            return await WithWarnings(repo, Done(RepoStatus.Skipped, $"La rama '{state.Branch}' no sigue a ninguna rama remota."), ct);
+            return (await WithWarnings(repo, Make(RepoStatus.Skipped, $"La rama '{state.Branch}' no sigue a ninguna rama remota.", branch), ct), state);
+
+        return (null, state);
+    }
+
+    private async Task<RepoResult> UpdateCoreAsync(string repo, CancellationToken ct)
+    {
+        var (early, state) = await PreflightAsync(repo, ct);
+        if (early is not null) return early;
+        var branch = state!.Branch!;
 
         // Archivos que git marca como modificados sin cambios reales (finales de línea con core.autocrlf).
         var refreshed = await RefreshPhantomsAsync(repo, state, ct);
@@ -82,10 +99,12 @@ public sealed class RepoUpdater
         if (pull.Ok)
         {
             var after = (await Git(repo, ct, "rev-parse", "HEAD")).Text;
-            if (after == before) return await WithWarnings(repo, Done(RepoStatus.UpToDate, note), ct);
+            if (after == before) return await WithWarnings(repo, Make(RepoStatus.UpToDate, note, branch), ct);
+
             var count = (await Git(repo, ct, "rev-list", "--count", $"{before}..{after}")).Text;
-            var updated = Done(RepoStatus.Updated, $"{count} commit(s) nuevos en '{branch}'. {note}".Trim());
+            var updated = Make(RepoStatus.Updated, $"{count} commit(s) nuevos en '{branch}'. {note}".Trim(), branch);
             updated.PulledAt = DateTime.Now;
+            updated.NewCommits = (await Git(repo, ct, "log", "--format=%h %s (%an)", "-n", "50", $"{before}..{after}")).Lines.ToList();
             return await WithWarnings(repo, updated, ct);
         }
 
@@ -98,7 +117,29 @@ public sealed class RepoUpdater
                 return await DivergedAsync(repo, branch, local, remote, ct);
         }
 
-        return await WithWarnings(repo, ClassifyPullError(branch, pull.Message), ct);
+        return await WithWarnings(repo, ClassifyError(branch, pull.Message), ct);
+    }
+
+    private async Task<RepoResult> CheckCoreAsync(string repo, CancellationToken ct)
+    {
+        var (early, state) = await PreflightAsync(repo, ct);
+        if (early is not null) return early;
+        var branch = state!.Branch!;
+
+        // --prune quita las referencias a ramas remotas que ya no existen: así se detecta si la nuestra ha desaparecido.
+        var fetch = await Git(repo, ct, "fetch", "--prune");
+        if (!fetch.Ok) return await WithWarnings(repo, ClassifyError(branch, fetch.Message), ct);
+
+        var (now, res) = await ReadStateAsync(repo, ct);
+        if (now is null) return Make(RepoStatus.Error, Clean(res.Message), branch);
+
+        if (now.Upstream is not null && !now.HasAheadBehind)
+            return await WithWarnings(repo, ClassifyError(branch, "no such ref was fetched"), ct);
+
+        if (now.Ahead > 0 && now.Behind > 0) return await DivergedAsync(repo, branch, now.Ahead, now.Behind, ct);
+        if (now.Behind > 0)
+            return await WithWarnings(repo, Make(RepoStatus.Behind, $"{now.Behind} commit(s) por bajar en '{branch}'.", branch), ct);
+        return await WithWarnings(repo, Make(RepoStatus.UpToDate, "", branch), ct);
     }
 
     private async Task<RepoResult> DivergedAsync(string repo, string branch, int local, int remote, CancellationToken ct)
@@ -113,10 +154,10 @@ public sealed class RepoUpdater
         if (test.ExitCode == 1)
         {
             var files = string.Join("\n", test.Lines.Skip(1));
-            return Make(RepoStatus.Conflict, $"{summary} Al fusionar chocarían:\n{files}", branch);
+            return Make(RepoStatus.Conflict, $"{summary} Al fusionar chocarían:\n{files}", branch, local, remote);
         }
 
-        var r = Make(RepoStatus.Diverged, summary, branch);
+        var r = Make(RepoStatus.Diverged, summary, branch, local, remote);
         if (test.ExitCode == 0 && !unrelated)
         {
             r.CanMerge = true;
@@ -125,15 +166,24 @@ public sealed class RepoUpdater
         return r;
     }
 
-    private RepoResult ClassifyPullError(string branch, string message)
+    private RepoResult ClassifyError(string branch, string message)
     {
-        if (message.Contains("no such ref was fetched", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("couldn't find remote ref", StringComparison.OrdinalIgnoreCase))
+        if (GitErrors.IsRemoteBranchGone(message))
         {
             var r = Make(RepoStatus.Error,
                 "La rama remota ya no existe en el servidor (¿se renombró o se borró?). " +
-                "Cambia de rama o asigna otra con: git branch --set-upstream-to=origin/<rama>", branch);
-            r.SuggestedCommand = ""; // se rellena en Suggest
+                "Elige otra rama remota con el botón derecho → Resolver.", branch);
+            r.RemoteBranchGone = true;
+            r.Detail += "\n\n" + Clean(message);
+            return r;
+        }
+
+        if (GitErrors.IsAuthFailure(message))
+        {
+            var r = Make(RepoStatus.Error,
+                "No se pudo acceder al servidor: faltan las credenciales o han caducado. " +
+                "Inicia sesión con el botón derecho → Resolver → Iniciar sesión.", branch);
+            r.AuthFailed = true;
             r.Detail += "\n\n" + Clean(message);
             return r;
         }
@@ -150,8 +200,12 @@ public sealed class RepoUpdater
         var (state, _) = await ReadStateAsync(repo, ct);
         if (state is null) return result;
 
-        if (state.HasAheadBehind && state.Ahead > 0 && result.Status is not (RepoStatus.Diverged or RepoStatus.Conflict))
-            result.Warnings.Add($"{state.Ahead} commit(s) sin subir");
+        if (state.HasAheadBehind && result.Status is not (RepoStatus.Diverged or RepoStatus.Conflict))
+        {
+            result.Ahead = state.Ahead;
+            result.Behind = state.Behind;
+            if (state.Ahead > 0) result.Warnings.Add($"{state.Ahead} commit(s) sin subir");
+        }
         if (state.Dirty >= _settings.DirtyWarningThreshold)
             result.Warnings.Add($"{state.Dirty} archivos con cambios sin guardar");
         return result;
@@ -209,7 +263,7 @@ public sealed class RepoUpdater
         return count;
     }
 
-    // ── Acciones para resolver problemas (siempre las pide el usuario) ────────────
+    // ── Acciones que pide el usuario ─────────────────────────────────────────────
 
     /// <summary>Guarda los cambios locales en un stash, hace pull y los vuelve a aplicar.</summary>
     public async Task<ActionOutcome> StashAndPullAsync(string repo, CancellationToken ct = default)
@@ -251,6 +305,94 @@ public sealed class RepoUpdater
         return new(false, "No se pudo fusionar; el repositorio se ha dejado como estaba:\n" + Clean(pull.Message));
     }
 
+    /// <summary>Los commits que aún no están en el remoto (lo que subiría un push).</summary>
+    public async Task<List<string>> UnpushedCommitsAsync(string repo, CancellationToken ct = default) =>
+        (await Git(repo, ct, "log", "--format=%h %s (%an)", "-n", "50", "@{upstream}..HEAD")).Lines.ToList();
+
+    /// <summary>
+    /// Sube la rama actual a la rama remota que sigue. Es un push normal: nunca fuerza, así que el servidor
+    /// lo rechaza si tiene commits que no tenemos.
+    /// </summary>
+    public async Task<ActionOutcome> PushAsync(string repo, CancellationToken ct = default)
+    {
+        var branch = (await Git(repo, ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
+        if (branch.Length == 0) return new(false, "No está en ninguna rama (HEAD suelto).");
+        var remote = (await Git(repo, ct, "config", "--get", $"branch.{branch}.remote")).Text;
+        var merge = (await Git(repo, ct, "config", "--get", $"branch.{branch}.merge")).Text;
+        if (remote.Length == 0 || merge.Length == 0)
+            return new(false, $"La rama '{branch}' no sigue a ninguna rama remota, así que no sé dónde subirla.");
+
+        var push = await Git(repo, ct, "push", remote, $"HEAD:{merge}");
+        if (push.Ok) return new(true, $"Subido a {remote}/{merge.Replace("refs/heads/", "")}.");
+
+        var msg = push.Message;
+        if (GitErrors.IsAuthFailure(msg))
+            return new(false, "No se pudo acceder al servidor: faltan las credenciales o han caducado (botón derecho → Resolver → Iniciar sesión).\n" + Clean(msg));
+        if (GitErrors.IsPushRejectedNonFastForward(msg))
+            return new(false, "El servidor tiene commits que no tienes. Actualiza primero (pull) y vuelve a intentarlo.\n" + Clean(msg));
+        if (GitErrors.IsPushRejectedByServer(msg))
+            return new(false, "El servidor ha rechazado el push (rama protegida o regla del servidor):\n" + Clean(msg));
+        return new(false, Clean(msg));
+    }
+
+    /// <summary>Quita las referencias a ramas remotas que ya no existen y devuelve las que sí hay.</summary>
+    public async Task<(ActionOutcome Outcome, List<string> Branches)> PruneAndListRemoteBranchesAsync(string repo, CancellationToken ct = default)
+    {
+        var remote = await RemoteNameAsync(repo, ct);
+        var prune = await Git(repo, ct, "fetch", "--prune", remote);
+        if (!prune.Ok) return (new(false, Clean(prune.Message)), new());
+
+        var refs = await Git(repo, ct, "for-each-ref", "--format=%(refname:short)", $"refs/remotes/{remote}");
+        var branches = refs.Lines.Where(l => l.Contains('/') && !l.EndsWith("/HEAD")).ToList();
+        return (new(true, ""), branches);
+    }
+
+    /// <summary>Hace que la rama actual siga a otra rama remota (por ejemplo «origin/main»).</summary>
+    public async Task<ActionOutcome> SetUpstreamAsync(string repo, string remoteBranch, CancellationToken ct = default)
+    {
+        var r = await Git(repo, ct, "branch", $"--set-upstream-to={remoteBranch}");
+        return new(r.Ok, r.Ok ? $"Ahora sigue a {remoteBranch}." : Clean(r.Message));
+    }
+
+    /// <summary>Deja la rama actual sin rama remota asociada.</summary>
+    public async Task<ActionOutcome> UnsetUpstreamAsync(string repo, CancellationToken ct = default)
+    {
+        var r = await Git(repo, ct, "branch", "--unset-upstream");
+        return new(r.Ok, r.Ok ? "La rama ya no sigue a ninguna rama remota." : Clean(r.Message));
+    }
+
+    /// <summary>La página web del repositorio (GitHub, GitLab…), o null si el remoto no es un servidor web.</summary>
+    public async Task<string?> WebUrlAsync(string repo, CancellationToken ct = default)
+    {
+        var remote = await RemoteNameAsync(repo, ct);
+        var url = await Git(repo, ct, "remote", "get-url", remote);
+        return url.Ok ? RemoteUrl.ToWebUrl(url.Text) : null;
+    }
+
+    /// <summary>
+    /// Comprueba el acceso al servidor permitiendo que git y el gestor de credenciales abran su ventana
+    /// de inicio de sesión. Si se completa, las credenciales quedan guardadas para las ejecuciones automáticas.
+    /// </summary>
+    public async Task<ActionOutcome> LoginAsync(string repo, CancellationToken ct = default)
+    {
+        var remote = await RemoteNameAsync(repo, ct);
+        var r = await _git.RunAsync(repo, new[] { "ls-remote", "--heads", remote }, ct, TimeSpan.FromMinutes(3), interactive: true);
+        return r.Ok
+            ? new(true, $"Acceso correcto a '{remote}'. Las credenciales quedan guardadas por git.")
+            : new(false, "No se pudo acceder:\n" + Clean(r.Message));
+    }
+
+    private async Task<string> RemoteNameAsync(string repo, CancellationToken ct)
+    {
+        var branch = (await Git(repo, ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
+        if (branch.Length > 0)
+        {
+            var configured = (await Git(repo, ct, "config", "--get", $"branch.{branch}.remote")).Text;
+            if (configured.Length > 0 && configured != ".") return configured;
+        }
+        return (await Git(repo, ct, "remote")).Lines.FirstOrDefault() ?? "origin";
+    }
+
     // git necesita nombre y correo para crear un stash o un commit de fusión.
     private async Task<string[]> IdentityArgsAsync(string repo, CancellationToken ct)
     {
@@ -262,11 +404,11 @@ public sealed class RepoUpdater
 
     // ── Utilidades ───────────────────────────────────────────────────────────────
 
-    private static RepoResult Make(RepoStatus status, string detail, string branch = "") =>
-        new() { Status = status, Detail = detail, Branch = branch };
+    private static RepoResult Make(RepoStatus status, string detail, string branch = "", int ahead = 0, int behind = 0) =>
+        new() { Status = status, Detail = detail, Branch = branch, Ahead = ahead, Behind = behind };
 
     private static readonly Regex FetchNoise = new(
-        @"^(From .+|\s+[0-9a-f]{7,}\.\.[0-9a-f]{7,}\s.+|\s*\* \[new (branch|tag)\].+|remote: .+)$", RegexOptions.Compiled);
+        @"^(From .+|\s+[0-9a-f]{7,}\.\.[0-9a-f]{7,}\s.+|\s*\* \[new (branch|tag)\].+|\s*- \[deleted\].+|remote: .+)$", RegexOptions.Compiled);
 
     /// <summary>Quita de los mensajes de git las líneas de progreso del fetch, que no aportan.</summary>
     private static string Clean(string message)
@@ -284,9 +426,11 @@ public sealed class RepoUpdater
             RepoStatus.Conflict when r.Detail.StartsWith("Ya tenía") => $"{p} status",
             RepoStatus.Conflict or RepoStatus.Diverged => $"{p} pull --no-rebase",
             RepoStatus.Error when r.HasLocalChanges => $"{p} stash push --include-untracked",
-            RepoStatus.Error when r.Detail.StartsWith("La rama remota") => $"{p} branch -vv",
+            RepoStatus.Error when r.RemoteBranchGone => $"{p} branch -vv",
+            RepoStatus.Error when r.AuthFailed => $"{p} ls-remote",
             RepoStatus.Error or RepoStatus.Skipped => $"{p} status -sb",
-            _ => $"{p} pull",
+            RepoStatus.Behind => $"{p} pull",
+            _ => r.Ahead > 0 ? $"{p} push" : $"{p} pull",
         };
     }
 }

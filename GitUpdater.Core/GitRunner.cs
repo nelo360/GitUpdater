@@ -70,7 +70,17 @@ public sealed class GitRunner
         return null;
     }
 
-    public async Task<GitResult> RunAsync(string repo, IEnumerable<string> args, CancellationToken ct = default, TimeSpan? timeout = null)
+    /// <summary>Ejecuta git sin repositorio concreto (ajustes globales, credenciales…).</summary>
+    public Task<GitResult> RunGlobalAsync(IEnumerable<string> args, CancellationToken ct = default, string? stdin = null) =>
+        RunAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), args, ct, stdin: stdin);
+
+    /// <param name="interactive">
+    /// Permite que git y el gestor de credenciales abran sus ventanas para iniciar sesión
+    /// (en las ejecuciones automáticas se desactiva para que nunca se quede esperando).
+    /// </param>
+    /// <param name="stdin">Texto que se envía a la entrada de git (lo usa «git credential»).</param>
+    public async Task<GitResult> RunAsync(string repo, IEnumerable<string> args, CancellationToken ct = default,
+        TimeSpan? timeout = null, bool interactive = false, string? stdin = null)
     {
         var psi = new ProcessStartInfo(Executable)
         {
@@ -81,6 +91,7 @@ public sealed class GitRunner
             CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
+            StandardInputEncoding = new UTF8Encoding(false),
         };
         psi.ArgumentList.Add("-C");
         psi.ArgumentList.Add(repo);
@@ -88,10 +99,13 @@ public sealed class GitRunner
         psi.ArgumentList.Add("core.quotepath=false");
         foreach (var a in args) psi.ArgumentList.Add(a);
 
-        psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        psi.Environment["GCM_INTERACTIVE"] = "never";
         psi.Environment["LC_ALL"] = "C"; // mensajes de git en inglés para poder interpretarlos
-        if (_batchSsh) psi.Environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=20";
+        if (!interactive)
+        {
+            psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            psi.Environment["GCM_INTERACTIVE"] = "never";
+            if (_batchSsh) psi.Environment["GIT_SSH_COMMAND"] = "ssh -o BatchMode=yes -o ConnectTimeout=20";
+        }
 
         var stdout = new StringBuilder();
         var all = new StringBuilder();
@@ -110,6 +124,7 @@ public sealed class GitRunner
         };
 
         p.Start();
+        if (stdin is not null) await p.StandardInput.WriteAsync(stdin).ConfigureAwait(false);
         p.StandardInput.Close();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();

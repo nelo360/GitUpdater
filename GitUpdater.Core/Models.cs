@@ -1,6 +1,12 @@
+using System.Text.Json.Serialization;
+
 namespace GitUpdater.Core;
 
-public enum RepoStatus { Updated, UpToDate, Skipped, Diverged, Conflict, Error }
+/// <summary>Behind solo lo produce la comprobación (sin pull): hay commits por bajar.</summary>
+public enum RepoStatus { Updated, UpToDate, Behind, Skipped, Diverged, Conflict, Error }
+
+/// <summary>Pull: actualiza. Check: solo consulta el servidor y cuenta commits por subir y por bajar.</summary>
+public enum RunMode { Pull, Check }
 
 public static class StatusExtensions
 {
@@ -8,6 +14,7 @@ public static class StatusExtensions
     {
         RepoStatus.Updated => "Actualizado",
         RepoStatus.UpToDate => "Al día",
+        RepoStatus.Behind => "Por bajar",
         RepoStatus.Skipped => "Omitido",
         RepoStatus.Diverged => "Divergente",
         RepoStatus.Conflict => "Conflicto",
@@ -33,12 +40,32 @@ public sealed class RepoResult
     /// <summary>El pull se bloqueó por cambios locales sin commit.</summary>
     public bool HasLocalChanges { get; set; }
 
+    /// <summary>El servidor ha rechazado las credenciales (o no hay ninguna guardada).</summary>
+    public bool AuthFailed { get; set; }
+
+    /// <summary>La rama remota a la que sigue la rama local ya no existe.</summary>
+    public bool RemoteBranchGone { get; set; }
+
+    /// <summary>Commits locales que el remoto aún no tiene.</summary>
+    public int Ahead { get; set; }
+
+    /// <summary>Commits del remoto que aún no están en la rama local.</summary>
+    public int Behind { get; set; }
+
+    /// <summary>Los commits que ha traído el último pull (hash, asunto y autor).</summary>
+    public List<string> NewCommits { get; set; } = new();
+
     public string SuggestedCommand { get; set; } = "";
 
     /// <summary>Cuándo se hizo el último pull que descargó cambios (aunque no sea el de esta ejecución).</summary>
     public DateTime? PulledAt { get; set; }
 
+    [JsonIgnore]
     public bool NeedsAttention => Status.IsProblem() || Warnings.Count > 0;
+
+    /// <summary>Hay commits por subir y el remoto no ha avanzado: un push normal funcionaría.</summary>
+    [JsonIgnore]
+    public bool CanPush => Ahead > 0 && Behind == 0 && Branch.Length > 0 && Status is RepoStatus.UpToDate or RepoStatus.Updated;
 }
 
 public sealed class RunRecord
@@ -49,6 +76,7 @@ public sealed class RunRecord
     public int Total { get; set; }
     public int Updated { get; set; }
     public int UpToDate { get; set; }
+    public int Behind { get; set; }
     public int Skipped { get; set; }
     public int Problems { get; set; }
     public int Warned { get; set; }
@@ -64,6 +92,7 @@ public sealed class RunRecord
         Total = results.Count,
         Updated = results.Count(r => r.Status == RepoStatus.Updated),
         UpToDate = results.Count(r => r.Status == RepoStatus.UpToDate),
+        Behind = results.Count(r => r.Status == RepoStatus.Behind),
         Skipped = results.Count(r => r.Status == RepoStatus.Skipped),
         Problems = results.Count(r => r.Status.IsProblem()),
         Warned = results.Count(r => r.Warnings.Count > 0),
