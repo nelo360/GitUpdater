@@ -201,6 +201,200 @@ public sealed class CredentialsDialog : Form
     private static Label Lbl(string text) => new() { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) };
 }
 
+internal static class DialogKit
+{
+    public static Button Btn(string text, DialogResult result = DialogResult.None) =>
+        new() { Text = text, AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = result };
+
+    public static Label Lbl(string text) => new() { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) };
+
+    public static void Setup(Form f, string title, Size client)
+    {
+        f.Text = title;
+        f.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        f.StartPosition = FormStartPosition.CenterParent;
+        f.FormBorderStyle = FormBorderStyle.FixedDialog;
+        f.MaximizeBox = f.MinimizeBox = false;
+        f.ShowInTaskbar = false;
+        f.ClientSize = client;
+    }
+
+    public static FlowLayoutPanel Buttons(params Control[] rightToLeft)
+    {
+        var p = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Padding = new Padding(12) };
+        p.Controls.AddRange(rightToLeft);
+        return p;
+    }
+
+    public static void Warn(IWin32Window owner, string text) =>
+        MessageBox.Show(owner, text, "GitUpdater", MessageBoxButtons.OK, MessageBoxIcon.Information);
+}
+
+/// <summary>Crea una carpeta de repositorio nueva (o inicializa una existente), con primer commit y remoto opcionales.</summary>
+public sealed class NewRepoDialog : Form
+{
+    private readonly TextBox _folder = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _branch = new() { Text = "main", Width = 140, Anchor = AnchorStyles.Left };
+    private readonly CheckBox _readme = new() { Text = "Crear un README.md (si no hay uno)", AutoSize = true };
+    private readonly CheckBox _commit = new() { Text = "Hacer un primer commit con todo lo que haya en la carpeta", AutoSize = true, Checked = true };
+    private readonly TextBox _message = new() { Text = "Primer commit", Dock = DockStyle.Fill };
+    private readonly TextBox _remote = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  (opcional)" };
+    private readonly CheckBox _push = new() { Text = "Subir la rama al remoto y enlazarla (push)", AutoSize = true, Enabled = false };
+
+    public string Folder => _folder.Text.Trim();
+    public string Branch => _branch.Text.Trim();
+    public bool AddReadme => _readme.Checked;
+    public bool FirstCommit => _commit.Checked;
+    public string Message => _message.Text.Trim();
+    public string RemoteUrl => _remote.Text.Trim();
+    public bool PushFirst => _push.Checked && _push.Enabled;
+
+    public NewRepoDialog(string suggestedParent)
+    {
+        DialogKit.Setup(this, "Nuevo repositorio", new Size(600, 400));
+        _folder.Text = suggestedParent;
+
+        var browse = DialogKit.Btn("Examinar…");
+        browse.Click += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Elige o crea la carpeta del repositorio", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+            if (Directory.Exists(_folder.Text)) dlg.InitialDirectory = _folder.Text;
+            if (dlg.ShowDialog(this) == DialogResult.OK) _folder.Text = dlg.SelectedPath;
+        };
+
+        var t = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 3, RowCount = 8 };
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var hint = new Label
+        {
+            Text = "Elige una carpeta nueva (se crea) o una que ya tenga archivos (se inicializa sin tocarlos).",
+            AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 8),
+        };
+        t.Controls.Add(hint, 0, 0); t.SetColumnSpan(hint, 3);
+        t.Controls.Add(DialogKit.Lbl("Carpeta:"), 0, 1); t.Controls.Add(_folder, 1, 1); t.Controls.Add(browse, 2, 1);
+        t.Controls.Add(DialogKit.Lbl("Rama inicial:"), 0, 2); t.Controls.Add(_branch, 1, 2);
+        t.Controls.Add(_readme, 1, 3);
+        t.Controls.Add(_commit, 1, 4);
+        t.Controls.Add(DialogKit.Lbl("Mensaje:"), 0, 5); t.Controls.Add(_message, 1, 5);
+        t.Controls.Add(DialogKit.Lbl("Remoto (origin):"), 0, 6); t.Controls.Add(_remote, 1, 6);
+        t.Controls.Add(_push, 1, 7);
+
+        _commit.CheckedChanged += (_, _) => _message.Enabled = _commit.Checked;
+        _remote.TextChanged += (_, _) => { _push.Enabled = _remote.Text.Trim().Length > 0; if (!_push.Enabled) _push.Checked = false; };
+
+        var ok = DialogKit.Btn("Crear");
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        ok.Click += (_, _) =>
+        {
+            if (Folder.Length == 0 || !Path.IsPathFullyQualified(Folder)) { DialogKit.Warn(this, "Indica la ruta completa de la carpeta."); return; }
+            if (FirstCommit && Message.Length == 0) { DialogKit.Warn(this, "Escribe el mensaje del primer commit."); return; }
+            if (RemoteUrl.Length > 0 && RepoSetup.ValidateRemote("origin", RemoteUrl) is { } why) { DialogKit.Warn(this, why); return; }
+            DialogResult = DialogResult.OK;
+        };
+        AcceptButton = ok;
+        CancelButton = cancel;
+        Controls.Add(t);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
+/// <summary>Asigna o cambia la dirección del repositorio remoto.</summary>
+public sealed class RemoteDialog : Form
+{
+    private readonly TextBox _name = new() { Text = "origin", Width = 140, Anchor = AnchorStyles.Left };
+    private readonly TextBox _url = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
+    private readonly CheckBox _fetch = new() { Text = "Consultar el servidor y enlazar la rama actual si existe allí", AutoSize = true, Checked = true };
+    private readonly CheckBox _push = new() { Text = "Subir la rama actual y enlazarla (push)", AutoSize = true };
+
+    public string RemoteName => _name.Text.Trim();
+    public string Url => _url.Text.Trim();
+    public bool Fetch => _fetch.Checked;
+    public bool PushFirst => _push.Checked;
+
+    public RemoteDialog(string repoPath, string branch, (string Name, string Url)? current)
+    {
+        DialogKit.Setup(this, "Repositorio remoto", new Size(600, 320));
+        if (current is { } c) { _name.Text = c.Name; _url.Text = c.Url; }
+
+        var info = new Label
+        {
+            Text = (current is null ? "Este repositorio no tiene remoto." : "Cambia la dirección del remoto actual.") +
+                   $"\n{repoPath}  (rama '{branch}')\n\nPega la dirección que te da GitHub, GitLab… al crear el repositorio vacío.",
+            AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 8),
+        };
+        var t = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 2, RowCount = 5 };
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        t.Controls.Add(info, 0, 0); t.SetColumnSpan(info, 2);
+        t.Controls.Add(DialogKit.Lbl("Nombre:"), 0, 1); t.Controls.Add(_name, 1, 1);
+        t.Controls.Add(DialogKit.Lbl("Dirección:"), 0, 2); t.Controls.Add(_url, 1, 2);
+        t.Controls.Add(_fetch, 1, 3);
+        t.Controls.Add(_push, 1, 4);
+        _push.CheckedChanged += (_, _) => { if (_push.Checked) _fetch.Checked = true; };
+
+        var ok = DialogKit.Btn("Asignar");
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        ok.Click += (_, _) =>
+        {
+            if (RepoSetup.ValidateRemote(RemoteName, Url) is { } why) { DialogKit.Warn(this, why); return; }
+            DialogResult = DialogResult.OK;
+        };
+        AcceptButton = ok;
+        CancelButton = cancel;
+        Controls.Add(t);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
+/// <summary>Hace un commit con los cambios que haya en el repositorio.</summary>
+public sealed class CommitDialog : Form
+{
+    private readonly TextBox _message = new() { Multiline = true, Dock = DockStyle.Fill, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical };
+    private readonly CheckBox _all = new() { Text = "Añadir todos los cambios y los archivos nuevos", AutoSize = true, Checked = true };
+
+    public string Message => _message.Text.Trim();
+    public bool StageAll => _all.Checked;
+
+    public CommitDialog(string repoPath, IReadOnlyList<string> changes)
+    {
+        DialogKit.Setup(this, "Hacer commit", new Size(640, 520));
+        FormBorderStyle = FormBorderStyle.Sizable;
+        MinimumSize = new Size(520, 420);
+        MaximizeBox = true;
+
+        var files = new TextBox
+        {
+            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
+            BackColor = SystemColors.Window, Font = new Font("Consolas", 9f),
+            Text = changes.Count == 0 ? "(no hay cambios sin guardar)" : string.Join(Environment.NewLine, changes),
+        };
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Padding = new Padding(12, 0, 12, 0) };
+        split.Panel1.Controls.Add(files);
+        split.Panel1.Controls.Add(new Label { Text = $"{repoPath}\nCambios ({changes.Count}):", Dock = DockStyle.Top, Height = 38 });
+        var msgPanel = new Panel { Dock = DockStyle.Fill };
+        msgPanel.Controls.Add(_message);
+        msgPanel.Controls.Add(new Label { Text = "Mensaje del commit:", Dock = DockStyle.Top, Height = 22, Padding = new Padding(0, 4, 0, 0) });
+        split.Panel2.Controls.Add(msgPanel);
+        split.Panel2.Controls.Add(_all);
+        _all.Dock = DockStyle.Bottom;
+        HandleCreated += (_, _) => split.SplitterDistance = Math.Max(80, split.Height / 2);
+
+        var ok = DialogKit.Btn("Hacer commit");
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        ok.Click += (_, _) =>
+        {
+            if (Message.Length == 0) { DialogKit.Warn(this, "Escribe el mensaje del commit."); return; }
+            DialogResult = DialogResult.OK;
+        };
+        CancelButton = cancel;
+        Shown += (_, _) => { files.SelectionLength = 0; _message.Focus(); };
+        Controls.Add(split);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
 /// <summary>Barra de progreso con botón de cancelar para las descargas.</summary>
 public sealed class ProgressDialog : Form
 {

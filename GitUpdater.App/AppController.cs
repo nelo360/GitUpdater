@@ -193,6 +193,52 @@ public sealed class AppController
         return outcome;
     }
 
+    // ── Crear repositorios, commits y remoto ─────────────────────────────────────
+
+    /// <summary>
+    /// Crea e inicializa un repositorio (con primer commit opcional) y, si se da una dirección, le asigna el remoto.
+    /// La fila del repositorio nuevo aparece en la lista aunque esté fuera de las carpetas de búsqueda.
+    /// </summary>
+    public async Task<ActionOutcome> CreateRepoAsync(string folder, string branch, bool firstCommit, string message, bool readme,
+        string remoteUrl, bool pushFirst)
+    {
+        if (Git is not { } git) return new(false, "No se encuentra git.");
+        var setup = new RepoSetup(git);
+        var outcome = await setup.InitAsync(folder, branch, firstCommit, message, readme);
+        if (!outcome.Ok) return outcome;
+
+        folder = folder.Trim();
+        if (remoteUrl.Trim().Length > 0)
+        {
+            var remote = await setup.SetRemoteAsync(folder, "origin", remoteUrl, fetch: true, pushFirst);
+            outcome = new(outcome.Ok && remote.Ok, outcome.Message + "\n" + remote.Message);
+        }
+        await CheckRepoAsync(folder);
+        return outcome;
+    }
+
+    public async Task<List<string>> ChangesAsync(string path) =>
+        Git is { } g ? await new RepoSetup(g).ChangesAsync(path) : new List<string>();
+
+    public async Task<ActionOutcome> CommitAsync(string path, string message, bool stageAll)
+    {
+        if (Git is not { } git) return new(false, "No se encuentra git.");
+        var outcome = await new RepoSetup(git).CommitAsync(path, message, stageAll);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
+
+    public async Task<(string Name, string Url)?> GetRemoteAsync(string path) =>
+        Git is { } g ? await new RepoSetup(g).GetRemoteAsync(path) : null;
+
+    public async Task<ActionOutcome> SetRemoteAsync(string path, string name, string url, bool fetch, bool pushFirst)
+    {
+        if (Git is not { } git) return new(false, "No se encuentra git.");
+        var outcome = await new RepoSetup(git).SetRemoteAsync(path, name, url, fetch, pushFirst);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
+
     public async Task<string?> WebUrlAsync(string path) => Updater() is { } u ? await u.WebUrlAsync(path) : null;
 
     /// <summary>Permite iniciar sesión en el servidor del repositorio y refresca la fila.</summary>

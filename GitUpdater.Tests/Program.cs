@@ -30,6 +30,7 @@ static partial class Tests
     }
 
     public static string Git(string dir, params string[] args) => G(dir, args);
+    public static bool GitOk(string dir, params string[] args) { try { G(dir, args); return true; } catch { return false; } }
     public static int Failures => _fail;
 
     // ── helpers para montar repositorios ─────────────────────────────────────────

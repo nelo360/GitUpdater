@@ -50,6 +50,15 @@ Los archivos que git marca como modificados sin que su contenido haya cambiado (
 **Subir pendientes…** lista los repositorios con commits sin subir y qué commits son; marcas uno o varios y los sube.
 Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierde nada: te lo explica.
 
+### Crear repositorios, commits y remoto
+
+- **Nuevo repositorio…**: elige una carpeta (nueva o con archivos), la rama inicial, si crear un `README.md` y si hacer
+  un primer commit con lo que haya. Opcionalmente asigna ya el remoto `origin` y sube la rama.
+- **Hacer commit…** (botón derecho): ve los cambios pendientes, escribe el mensaje y guarda todo (o solo lo ya preparado).
+  Necesita tu nombre y correo en **Ajustes > Cuenta de git**.
+- **Asignar / cambiar repositorio remoto…**: pega la dirección de GitHub/GitLab; puede consultar el servidor y enlazar la
+  rama si ya existe allí, o subirla y enlazarla (`push -u`, nunca forzado). Si el servidor no responde, el remoto queda asignado y te avisa.
+
 ### Menú del botón derecho (acepta varias filas para subir)
 
 Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o comando sugerido; **Subir**;

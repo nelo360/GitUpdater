@@ -13,6 +13,7 @@ public sealed class MainForm : Form
     private readonly Button _run = new() { Text = "Actualizar ahora", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _check = new() { Text = "Comprobar", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _pushAll = new() { Text = "Subir pendientes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Button _newRepo = new() { Text = "Nuevo repositorio…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
@@ -28,6 +29,8 @@ public sealed class MainForm : Form
     private readonly ContextMenuStrip _menu = new();
     private readonly List<ToolStripItem> _singleOnly = new();
     private readonly ToolStripMenuItem _miPush = new("Subir (push)…");
+    private readonly ToolStripMenuItem _miCommit = new("Hacer commit…");
+    private readonly ToolStripMenuItem _miRemote = new("Asignar / cambiar repositorio remoto…");
     private readonly ToolStripMenuItem _miStash = new("Guardar mis cambios (stash), hacer pull y devolverlos…");
     private readonly ToolStripMenuItem _miMerge = new("Fusionar con el remoto (merge)…");
     private readonly ToolStripMenuItem _miBranch = new("Elegir otra rama remota…");
@@ -62,7 +65,7 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _cancel, _settings, _onlyAttention });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _cancel, _settings, _onlyAttention });
 
         var repos = new TabPage("Repositorios");
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
@@ -155,6 +158,8 @@ public sealed class MainForm : Form
         copyPath.Click += (_, _) => WithSelected(r => Clipboard.SetText(r.Path));
         Single(_miCopyCmd).Click += (_, _) => WithSelected(r => Clipboard.SetText(r.SuggestedCommand));
 
+        Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
+        Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
         _miStash.Click += async (_, _) => await WithSelectedAsync(StashAndPullAsync);
         _miMerge.Click += async (_, _) => await WithSelectedAsync(MergeAsync);
@@ -173,7 +178,7 @@ public sealed class MainForm : Form
         _menu.Items.AddRange(new ToolStripItem[]
         {
             open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
-            _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
+            _miCommit, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
         {
@@ -213,6 +218,7 @@ public sealed class MainForm : Form
         _run.Click += async (_, _) => await _c.RunAsync("manual");
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
+        _newRepo.Click += async (_, _) => await NewRepoAsync();
         _cancel.Click += (_, _) => _c.Cancel();
         _settings.Click += (_, _) => OpenSettings();
         _onlyAttention.CheckedChanged += (_, _) => ReloadGrid();
@@ -264,7 +270,7 @@ public sealed class MainForm : Form
 
     private void SetRunningState(bool running)
     {
-        _run.Enabled = _check.Enabled = _pushAll.Enabled = _settings.Enabled = !running;
+        _run.Enabled = _check.Enabled = _pushAll.Enabled = _newRepo.Enabled = _settings.Enabled = !running;
         _cancel.Enabled = running;
     }
 
@@ -511,6 +517,34 @@ public sealed class MainForm : Form
         if (done.Count > 0) text += "\n  " + string.Join("\n  ", done);
         if (failed.Count > 0) text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
         MessageBox.Show(this, text, Text, MessageBoxButtons.OK, failed.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
+    private async Task NewRepoAsync()
+    {
+        if (_c.Git is null)
+        {
+            if (!await GitSetup.OfferInstallAsync(this, _c)) return;
+        }
+        var parent = _c.Settings.Folders.FirstOrDefault(Directory.Exists) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        using var dlg = new NewRepoDialog(parent + Path.DirectorySeparatorChar);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        await RunActionAsync(() => _c.CreateRepoAsync(dlg.Folder, dlg.Branch, dlg.FirstCommit, dlg.Message, dlg.AddReadme, dlg.RemoteUrl, dlg.PushFirst));
+    }
+
+    private async Task CommitAsync(RepoResult r)
+    {
+        var changes = await _c.ChangesAsync(r.Path);
+        using var dlg = new CommitDialog(r.Path, changes);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        await RunActionAsync(() => _c.CommitAsync(r.Path, dlg.Message, dlg.StageAll));
+    }
+
+    private async Task AssignRemoteAsync(RepoResult r)
+    {
+        var current = await _c.GetRemoteAsync(r.Path);
+        using var dlg = new RemoteDialog(r.Path, r.Branch, current);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        await RunActionAsync(() => _c.SetRemoteAsync(r.Path, dlg.RemoteName, dlg.Url, dlg.Fetch, dlg.PushFirst));
     }
 
     private async Task RunActionAsync(Func<Task<ActionOutcome>> action)

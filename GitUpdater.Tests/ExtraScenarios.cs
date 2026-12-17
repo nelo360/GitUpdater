@@ -51,6 +51,91 @@ static class ExtraScenarios
         await AccountScenarios(git);
         InstallerScenarios();
         await RunnerCheckScenario(git, settings);
+        await SetupScenarios(git, u);
+    }
+
+    // ── Crear repositorio, commits y remoto ──────────────────────────────────────
+
+    static async Task SetupScenarios(GitRunner git, RepoUpdater u)
+    {
+        Console.WriteLine("\nCrear repositorio, commits y asignar remoto");
+        var s = new RepoSetup(git);
+        var root = Path.Combine(_zona, "nuevos");
+        Directory.CreateDirectory(root);
+
+        // Carpeta con archivos ya existentes y primer commit
+        var a = Path.Combine(root, "con-archivos");
+        Directory.CreateDirectory(a);
+        File.WriteAllText(Path.Combine(a, "hola.txt"), "hola\n");
+        var r = await s.InitAsync(a, "main", true, "Primer commit", false);
+        Check("crea el repo y hace el primer commit", r.Ok && G(a, "log", "-1", "--format=%s") == "Primer commit" && G(a, "branch", "--show-current") == "main", r.Message);
+        Check("el commit incluye los archivos que había", G(a, "ls-files") == "hola.txt");
+        Check("queda limpio", G(a, "status", "--porcelain").Length == 0);
+
+        // Carpeta que no existe, con README y otra rama
+        var b = Path.Combine(root, "no-existe-aun", "proyecto");
+        r = await s.InitAsync(b, "trunk", true, "Inicio", true);
+        Check("crea la carpeta y el README", r.Ok && File.Exists(Path.Combine(b, "README.md")) && G(b, "branch", "--show-current") == "trunk", r.Message);
+
+        // Sin commit
+        var c = Path.Combine(root, "sin-commit");
+        r = await s.InitAsync(c, "main", false, "", false);
+        Check("sin commit deja la rama sin commits", r.Ok && Tests.GitOk(c, "rev-parse", "--verify", "HEAD") == false, r.Message);
+
+        // Rechazos
+        Check("no reinicializa un repo existente", !(await s.InitAsync(a, "main", false, "", false)).Ok);
+        Check("rechaza un nombre de rama inválido", !(await s.InitAsync(Path.Combine(root, "x1"), "mala rama", false, "", false)).Ok);
+        Check("rechaza una rama que empieza por guion", !(await s.InitAsync(Path.Combine(root, "x2"), "-f", false, "", false)).Ok);
+        Check("exige mensaje para el primer commit", !(await s.InitAsync(Path.Combine(root, "x3"), "main", true, "  ", false)).Ok);
+        Check("exige ruta completa", !(await s.InitAsync("relativa", "main", false, "", false)).Ok);
+
+        // Commits
+        r = await s.CommitAsync(a, "Nada", true);
+        Check("sin cambios no hay commit", !r.Ok, r.Message);
+        File.WriteAllText(Path.Combine(a, "otro.txt"), "otro\n");
+        File.WriteAllText(Path.Combine(a, "hola.txt"), "hola 2\n");
+        r = await s.CommitAsync(a, "Dos cambios", true);
+        Check("commit de todo lo pendiente (nuevos y modificados)", r.Ok && G(a, "status", "--porcelain").Length == 0 && G(a, "rev-list", "--count", "HEAD") == "2", r.Message);
+        File.WriteAllText(Path.Combine(a, "tercero.txt"), "3\n");
+        Check("sin preparar nada no hace commit si no se pide añadir", !(await s.CommitAsync(a, "No", false)).Ok);
+        Check("mensaje vacío rechazado", !(await s.CommitAsync(a, " ", true)).Ok);
+        Check("mensaje que parece opción no se interpreta como opción", (await s.CommitAsync(a, "--amend", true)).Ok && G(a, "log", "-1", "--format=%s") == "--amend");
+
+        // Remoto: asignar y subir
+        var bare = Path.Combine(_base, "remoto-nuevo.git");
+        G(_base, "init", "-q", "--bare", "-b", "main", bare);
+        r = await s.SetRemoteAsync(a, "origin", bare, fetch: false, pushFirst: true);
+        Check("asigna el remoto, sube y enlaza", r.Ok && G(a, "remote", "get-url", "origin") == bare && G(a, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/main"
+            && G(bare, "rev-parse", "main") == G(a, "rev-parse", "HEAD"), r.Message);
+        var res = await u.CheckAsync(a);
+        Check("la comprobación lo ve al día", res.Status == RepoStatus.UpToDate && res.Ahead == 0, $"{res.Status} {res.Detail}");
+        Check("devuelve el remoto actual", await s.GetRemoteAsync(a) is { Name: "origin" } cur && cur.Url == bare);
+
+        // Cambiar la dirección de un remoto existente
+        var bare2 = Path.Combine(_base, "remoto-nuevo2.git");
+        G(_base, "clone", "-q", "--bare", bare, bare2);
+        r = await s.SetRemoteAsync(a, "origin", bare2, fetch: true, pushFirst: false);
+        Check("cambia la dirección del remoto existente", r.Ok && G(a, "remote", "get-url", "origin") == bare2, r.Message);
+
+        // Enlazar un repo que ya existe en el servidor
+        var d = Path.Combine(_zona, "d-sin-remoto");
+        G(_base, "clone", "-q", bare, d);
+        G(d, "remote", "remove", "origin");
+        Check("sin remoto no hay remoto que devolver", await s.GetRemoteAsync(d) is null);
+        r = await s.SetRemoteAsync(d, "origin", bare, fetch: true, pushFirst: false);
+        Check("asigna, consulta y enlaza con la rama que ya existe", r.Ok && G(d, "rev-parse", "--abbrev-ref", "@{upstream}") == "origin/main", r.Message);
+
+        // Servidor que no existe: el remoto queda asignado pero avisa
+        var e = Path.Combine(_zona, "e-sin-servidor");
+        G(_base, "init", "-q", "-b", "main", e);
+        r = await s.SetRemoteAsync(e, "origin", Path.Combine(_base, "no-hay-nada.git"), fetch: true, pushFirst: false);
+        Check("dirección inaccesible: avisa pero conserva el remoto", !r.Ok && G(e, "remote", "get-url", "origin").Length > 0, r.Message);
+
+        // Validación
+        Check("rechaza una dirección que empieza por guion", !(await s.SetRemoteAsync(e, "origin", "--upload-pack=calc", false, false)).Ok);
+        Check("rechaza una dirección con espacios", !(await s.SetRemoteAsync(e, "origin", "https://x/a b", false, false)).Ok);
+        Check("rechaza un nombre de remoto raro", !(await s.SetRemoteAsync(e, "-x", "https://x/a", false, false)).Ok && !(await s.SetRemoteAsync(e, "a b", "https://x/a", false, false)).Ok);
+        Check("rechaza dirección vacía", RepoSetup.ValidateRemote("origin", "") is not null);
     }
 
     // ── Comprobar (fetch, sin tocar nada) ────────────────────────────────────────

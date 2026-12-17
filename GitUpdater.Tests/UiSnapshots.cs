@@ -96,6 +96,12 @@ static class UiSnapshots
         { Show(push); Save(push, Path.Combine(outDir, "4-subir.png")); }
         using (var branch = new BranchDialog(results[5].Path, "bugfix-2.1.x-swx2", new[] { "origin/bugfix-2.1.x", "origin/main", "origin/2.0.x" }))
         { Show(branch); Save(branch, Path.Combine(outDir, "5-rama.png")); }
+        using (var nr = new NewRepoDialog(Path.Combine(home, "Documents") + Path.DirectorySeparatorChar))
+        { Show(nr); Save(nr, Path.Combine(outDir, "7-nuevo-repo.png")); }
+        using (var rd = new RemoteDialog(results[7].Path, "main", null))
+        { Show(rd); Save(rd, Path.Combine(outDir, "8-remoto.png")); }
+        using (var cd = new CommitDialog(results[3].Path, new[] { " M src/App.tsx", " M src/pages/Contacto.tsx", "?? src/nuevo.ts" }))
+        { Show(cd); Save(cd, Path.Combine(outDir, "9-commit.png")); }
         using (var creds = new CredentialsDialog())
         { Show(creds); Save(creds, Path.Combine(outDir, "6-credenciales.png")); }
 
