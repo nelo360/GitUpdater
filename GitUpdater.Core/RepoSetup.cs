@@ -1,0 +1,171 @@
+using System.Text.RegularExpressions;
+
+namespace GitUpdater.Core;
+
+/// <summary>Crear repositorios locales, hacer commits y asignar el repositorio remoto.</summary>
+public sealed class RepoSetup
+{
+    private readonly GitRunner _git;
+
+    public RepoSetup(GitRunner git) => _git = git;
+
+    private Task<GitResult> Git(string repo, CancellationToken ct, params string[] args) => _git.RunAsync(repo, args, ct);
+
+    private static string Clean(string message) => message.Replace("\r", "").Trim();
+
+    // ── Crear e inicializar ──────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Crea la carpeta si hace falta y la inicializa como repositorio. Opcionalmente añade un README (si no hay uno)
+    /// y hace un primer commit con todo lo que haya en la carpeta.
+    /// </summary>
+    public async Task<ActionOutcome> InitAsync(string folder, string branch, bool firstCommit, string message, bool addReadme, CancellationToken ct = default)
+    {
+        folder = folder.Trim();
+        branch = branch.Trim();
+        if (folder.Length == 0 || !Path.IsPathFullyQualified(folder)) return new(false, "Indica la ruta completa de la carpeta.");
+        if (branch.Length == 0) branch = "main";
+        if (!await ValidBranchNameAsync(branch, ct)) return new(false, $"'{branch}' no es un nombre de rama válido.");
+        if (firstCommit && message.Trim().Length == 0) return new(false, "Escribe el mensaje del primer commit.");
+        if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git")))
+            return new(false, "Esa carpeta ya es un repositorio git.");
+        if (File.Exists(folder)) return new(false, "Esa ruta es un archivo, no una carpeta.");
+
+        var created = !Directory.Exists(folder);
+        try { Directory.CreateDirectory(folder); }
+        catch (Exception ex) { return new(false, "No se pudo crear la carpeta: " + ex.Message); }
+
+        var init = await Git(folder, ct, "init", "-b", branch);
+        if (!init.Ok) return new(false, "No se pudo inicializar:\n" + Clean(init.Message));
+
+        var text = $"Repositorio creado en '{folder}' (rama '{branch}').";
+        if (addReadme)
+        {
+            var readme = Path.Combine(folder, "README.md");
+            if (!File.Exists(readme)) File.WriteAllText(readme, $"# {Path.GetFileName(folder.TrimEnd('\\', '/'))}{Environment.NewLine}");
+        }
+
+        if (!firstCommit) return new(true, text + (created ? "" : " Los archivos que ya había quedan sin añadir."));
+
+        var commit = await CommitAsync(folder, message, stageAll: true, ct);
+        return commit.Ok ? new(true, text + "\n" + commit.Message) : new(true, text + "\nPero el primer commit no se hizo:\n" + commit.Message);
+    }
+
+    private async Task<bool> ValidBranchNameAsync(string name, CancellationToken ct) =>
+        !name.StartsWith('-') && (await _git.RunGlobalAsync(new[] { "check-ref-format", "--branch", name }, ct)).Ok;
+
+    // ── Commits ──────────────────────────────────────────────────────────────────
+
+    /// <summary>Los archivos con cambios sin guardar, en el formato corto de git (por ejemplo « M archivo.txt»).</summary>
+    public async Task<List<string>> ChangesAsync(string repo, CancellationToken ct = default) =>
+        (await Git(repo, ct, "status", "--short", "--untracked-files=all")).Lines.Take(500).ToList();
+
+    /// <summary>Hace un commit. Con <paramref name="stageAll"/> añade antes todos los cambios y archivos nuevos.</summary>
+    public async Task<ActionOutcome> CommitAsync(string repo, string message, bool stageAll, CancellationToken ct = default)
+    {
+        message = message.Trim();
+        if (message.Length == 0) return new(false, "Escribe el mensaje del commit.");
+
+        var name = await Git(repo, ct, "config", "user.name");
+        var email = await Git(repo, ct, "config", "user.email");
+        if (name.Text.Length == 0 || email.Text.Length == 0)
+            return new(false, "git no sabe quién eres. Rellena tu nombre y correo en Ajustes > Cuenta de git y vuelve a intentarlo.");
+
+        if (stageAll)
+        {
+            var add = await Git(repo, ct, "add", "-A");
+            if (!add.Ok) return new(false, "No se pudieron añadir los archivos:\n" + Clean(add.Message));
+        }
+
+        // diff --cached --quiet: código 1 si hay algo preparado para el commit.
+        var staged = await Git(repo, ct, "diff", "--cached", "--quiet");
+        if (staged.ExitCode == 0) return new(false, "No hay nada que guardar: no hay cambios preparados.");
+
+        var commit = await Git(repo, ct, "commit", "-q", "-m", message);
+        if (!commit.Ok) return new(false, "No se pudo hacer el commit:\n" + Clean(commit.Message));
+
+        var info = (await Git(repo, ct, "log", "-1", "--format=%h %s")).Text;
+        var count = (await Git(repo, ct, "diff", "--shortstat", "HEAD~1", "HEAD")).Text;
+        return new(true, $"Commit hecho: {info}" + (count.Length > 0 ? $"\n{count}" : ""));
+    }
+
+    // ── Repositorio remoto ───────────────────────────────────────────────────────
+
+    /// <summary>El primer remoto configurado (nombre y dirección), o null si no tiene ninguno.</summary>
+    public async Task<(string Name, string Url)?> GetRemoteAsync(string repo, CancellationToken ct = default)
+    {
+        var name = (await Git(repo, ct, "remote")).Lines.FirstOrDefault();
+        if (name is null) return null;
+        var url = await Git(repo, ct, "remote", "get-url", name);
+        return url.Ok ? (name, url.Text) : null;
+    }
+
+    /// <summary>Comprueba el nombre y la dirección del remoto; devuelve el motivo si no valen, o null.</summary>
+    public static string? ValidateRemote(string name, string url)
+    {
+        if (!Regex.IsMatch(name, @"^[A-Za-z0-9][A-Za-z0-9._-]*$")) return "El nombre del remoto solo puede llevar letras, números, punto, guion y guion bajo (por ejemplo «origin»).";
+        if (url.Length == 0) return "Escribe la dirección del repositorio remoto.";
+        if (url.StartsWith('-') || url.Any(c => char.IsControl(c) || char.IsWhiteSpace(c))) return "La dirección no es válida (no puede llevar espacios ni empezar por «-»).";
+        return null;
+    }
+
+    /// <summary>
+    /// Asigna (o cambia) la dirección de un remoto. Después, si se pide, lo consulta y enlaza la rama actual con su
+    /// homóloga remota si existe, y con <paramref name="pushFirst"/> sube la rama actual y la enlaza (push -u, nunca forzado).
+    /// </summary>
+    public async Task<ActionOutcome> SetRemoteAsync(string repo, string name, string url, bool fetch, bool pushFirst, CancellationToken ct = default)
+    {
+        name = name.Trim();
+        url = url.Trim();
+        if (ValidateRemote(name, url) is { } reason) return new(false, reason);
+
+        var exists = (await Git(repo, ct, "remote")).Lines.Contains(name);
+        var set = await Git(repo, ct, "remote", exists ? "set-url" : "add", name, url);
+        if (!set.Ok) return new(false, "No se pudo asignar el remoto:\n" + Clean(set.Message));
+
+        var lines = new List<string> { exists ? $"Remoto '{name}' cambiado a {url}." : $"Remoto '{name}' asignado: {url}." };
+        var branch = (await Git(repo, ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
+        var ok = true;
+
+        if (fetch || pushFirst)
+        {
+            var f = await Git(repo, ct, "fetch", "--prune", name);
+            if (!f.Ok)
+            {
+                lines.Add((GitErrors.IsAuthFailure(f.Message)
+                    ? "No se pudo acceder al servidor: faltan credenciales (botón derecho → Resolver → Iniciar sesión) o la dirección no es correcta."
+                    : "No se pudo consultar el servidor:") + "\n" + Clean(f.Message));
+                return new(false, string.Join("\n", lines));
+            }
+
+            if (branch.Length > 0 && (await Git(repo, ct, "rev-parse", "--verify", "--quiet", $"refs/remotes/{name}/{branch}")).Ok)
+            {
+                var up = await Git(repo, ct, "branch", $"--set-upstream-to={name}/{branch}");
+                lines.Add(up.Ok ? $"La rama '{branch}' ahora sigue a {name}/{branch}." : Clean(up.Message));
+            }
+            else if (!pushFirst)
+                lines.Add(branch.Length > 0 ? $"El servidor aún no tiene la rama '{branch}'." : "No estás en ninguna rama.");
+        }
+
+        if (pushFirst)
+        {
+            if (branch.Length == 0) { lines.Add("No se subió nada: no estás en ninguna rama."); ok = false; }
+            else if (!(await Git(repo, ct, "rev-parse", "--verify", "--quiet", "HEAD")).Ok) { lines.Add("No se subió nada: la rama aún no tiene commits."); ok = false; }
+            else
+            {
+                var push = await Git(repo, ct, "push", "-u", name, branch);
+                if (push.Ok) lines.Add($"Rama '{branch}' subida y enlazada con {name}/{branch}.");
+                else
+                {
+                    ok = false;
+                    lines.Add(GitErrors.IsPushRejectedNonFastForward(push.Message)
+                        ? "El servidor ya tiene commits en esa rama que tú no tienes: baja primero (pull) y vuelve a subir.\n" + Clean(push.Message)
+                        : GitErrors.IsAuthFailure(push.Message)
+                            ? "No se pudo subir: faltan credenciales.\n" + Clean(push.Message)
+                            : "No se pudo subir:\n" + Clean(push.Message));
+                }
+            }
+        }
+        return new(ok, string.Join("\n", lines));
+    }
+}
