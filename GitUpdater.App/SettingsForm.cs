@@ -1,0 +1,228 @@
+using GitUpdater.Core;
+
+namespace GitUpdater.App;
+
+public sealed class SettingsForm : Form
+{
+    private readonly AppSettings _s;
+
+    private readonly ListBox _folders = new() { Dock = DockStyle.Fill, IntegralHeight = false };
+    private readonly NumericUpDown _depth = new() { Minimum = 0, Maximum = 10, Width = 60 };
+    private readonly CheckBox _hidden = new() { Text = "Incluir carpetas ocultas y las que empiezan por punto", AutoSize = true };
+    private readonly TextBox _exclusions = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AcceptsReturn = true };
+    private readonly TextBox _gitPath = new() { Dock = DockStyle.Fill, PlaceholderText = "Automática (se busca en el PATH y en Archivos de programa)" };
+    private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
+    private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
+    private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
+    private readonly ComboBox _notify = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
+
+    public AppSettings Result => _s;
+
+    public SettingsForm(AppSettings settings)
+    {
+        _s = settings;
+
+        Text = "Ajustes de GitUpdater";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        MaximizeBox = false;
+        MinimizeBox = false;
+        ShowInTaskbar = false;
+        StartPosition = FormStartPosition.CenterParent;
+        ClientSize = new Size(600, 650);
+
+        _notify.Items.AddRange(new object[] { "Nunca", "Solo si hay problemas", "Al terminar siempre" });
+
+        // Una sola tabla: pestañas arriba (ocupan todo lo que sobra) y botones abajo.
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 2 };
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        tabs.TabPages.Add(BuildSearchTab());
+        tabs.TabPages.Add(BuildRunTab());
+        tabs.TabPages.Add(BuildAdvancedTab());
+        root.Controls.Add(tabs, 0, 0);
+
+        var ok = new Button { Text = "Guardar", DialogResult = DialogResult.OK, AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
+        var cancel = new Button { Text = "Cancelar", DialogResult = DialogResult.Cancel, AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, AutoSize = true, Margin = new Padding(0, 10, 0, 0) };
+        buttons.Controls.AddRange(new Control[] { cancel, ok });
+        root.Controls.Add(buttons, 0, 1);
+        AcceptButton = ok;
+        CancelButton = cancel;
+
+        Controls.Add(root);
+
+        Load += (_, _) => ToForm();
+        FormClosing += (_, e) =>
+        {
+            if (DialogResult == DialogResult.OK && !FromForm()) e.Cancel = true;
+        };
+    }
+
+    private TabPage BuildSearchTab()
+    {
+        var page = new TabPage("Dónde buscar") { Padding = new Padding(10) };
+        var t = NewTable(page);
+
+        t.Controls.Add(Hint("Carpetas en las que se buscan repositorios (se revisan también sus subcarpetas):"), 0, 0);
+        t.SetColumnSpan(t.GetControlFromPosition(0, 0)!, 2);
+        t.Controls.Add(_folders, 0, 1);
+
+        var add = new Button { Text = "Añadir…", AutoSize = true };
+        var remove = new Button { Text = "Quitar", AutoSize = true };
+        var reset = new Button { Text = "Valores por defecto", AutoSize = true };
+        var side = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        side.Controls.AddRange(new Control[] { add, remove, reset });
+        t.Controls.Add(side, 1, 1);
+
+        add.Click += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Elige una carpeta donde buscar repositorios", UseDescriptionForTitle = true };
+            if (dlg.ShowDialog(this) == DialogResult.OK && !_folders.Items.Cast<string>().Contains(dlg.SelectedPath, StringComparer.OrdinalIgnoreCase))
+                _folders.Items.Add(dlg.SelectedPath);
+        };
+        remove.Click += (_, _) => { if (_folders.SelectedIndex >= 0) _folders.Items.RemoveAt(_folders.SelectedIndex); };
+        reset.Click += (_, _) =>
+        {
+            _folders.Items.Clear();
+            foreach (var f in AppSettings.DefaultFolders()) _folders.Items.Add(f);
+        };
+
+        var depthRow = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, Margin = new Padding(0, 8, 0, 0) };
+        depthRow.Controls.Add(new Label { Text = "Niveles de subcarpetas a revisar:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        depthRow.Controls.Add(_depth);
+        t.Controls.Add(depthRow, 0, 2);
+        t.SetColumnSpan(depthRow, 2);
+
+        t.Controls.Add(_hidden, 0, 3);
+        t.SetColumnSpan(_hidden, 2);
+
+        var excl = Hint("Excluir (una por línea): un nombre de carpeta, como node_modules, o una ruta completa:");
+        excl.Margin = new Padding(0, 10, 0, 2);
+        t.Controls.Add(excl, 0, 4);
+        t.SetColumnSpan(excl, 2);
+        t.Controls.Add(_exclusions, 0, 5);
+        t.SetColumnSpan(_exclusions, 2);
+
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        return page;
+    }
+
+    private TabPage BuildRunTab()
+    {
+        var page = new TabPage("Cuándo ejecutar") { Padding = new Padding(10) };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        page.Controls.Add(flow);
+
+        flow.Controls.Add(Hint("Con todo desactivado, GitUpdater solo actualiza cuando pulsas «Actualizar ahora» o eliges la opción en el icono de la bandeja."));
+        flow.Controls.Add(Gap());
+        flow.Controls.Add(_startWithWindows);
+        flow.Controls.Add(Gap());
+        flow.Controls.Add(_runOnStart);
+        flow.Controls.Add(Gap());
+
+        var interval = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        interval.Controls.Add(new Label { Text = "Repetir cada", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        interval.Controls.Add(_interval);
+        interval.Controls.Add(new Label { Text = "horas mientras esté abierto (0 = no repetir)", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+        flow.Controls.Add(interval);
+        flow.Controls.Add(Gap());
+
+        var notify = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        notify.Controls.Add(new Label { Text = "Notificar al terminar:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        notify.Controls.Add(_notify);
+        flow.Controls.Add(notify);
+        return page;
+    }
+
+    private TabPage BuildAdvancedTab()
+    {
+        var page = new TabPage("Avanzado") { Padding = new Padding(10) };
+        var t = NewTable(page);
+
+        t.Controls.Add(Hint("Ruta de git.exe:"), 0, 0);
+        t.SetColumnSpan(t.GetControlFromPosition(0, 0)!, 2);
+        t.Controls.Add(_gitPath, 0, 1);
+        var browse = new Button { Text = "Examinar…", AutoSize = true };
+        browse.Click += (_, _) =>
+        {
+            using var dlg = new OpenFileDialog { Filter = "git.exe|git.exe|Programas (*.exe)|*.exe", Title = "Selecciona git.exe" };
+            if (dlg.ShowDialog(this) == DialogResult.OK) _gitPath.Text = dlg.FileName;
+        };
+        t.Controls.Add(browse, 1, 1);
+
+        var th = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0), WrapContents = false };
+        th.Controls.Add(new Label { Text = "Avisar si hay al menos", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        th.Controls.Add(_threshold);
+        th.Controls.Add(new Label { Text = "archivos con cambios sin guardar", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+        t.Controls.Add(th, 0, 2);
+        t.SetColumnSpan(th, 2);
+
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        return page;
+    }
+
+    private static TableLayoutPanel NewTable(TabPage page)
+    {
+        var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        page.Controls.Add(t);
+        return t;
+    }
+
+    private static Label Hint(string text) => new() { Text = text, AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 0, 0, 4) };
+    private static Control Gap() => new Panel { Height = 8, Width = 1 };
+
+    private void ToForm()
+    {
+        foreach (var f in _s.Folders) _folders.Items.Add(f);
+        _depth.Value = Math.Clamp(_s.Depth, 0, 10);
+        _hidden.Checked = _s.IncludeHidden;
+        _exclusions.Text = string.Join(Environment.NewLine, _s.Exclusions);
+        _gitPath.Text = _s.GitPath;
+        _startWithWindows.Checked = _s.StartWithWindows;
+        _runOnStart.Checked = _s.RunOnStart;
+        _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
+        _notify.SelectedIndex = (int)_s.Notify;
+        _threshold.Value = Math.Clamp(_s.DirtyWarningThreshold, 1, 100000);
+    }
+
+    private bool FromForm()
+    {
+        var folders = _folders.Items.Cast<string>().ToList();
+        if (folders.Count == 0)
+        {
+            MessageBox.Show(this, "Añade al menos una carpeta donde buscar.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+        var git = _gitPath.Text.Trim();
+        if (git.Length > 0 && !File.Exists(git))
+        {
+            MessageBox.Show(this, "La ruta de git.exe no existe.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return false;
+        }
+
+        _s.Folders = folders;
+        _s.Depth = (int)_depth.Value;
+        _s.IncludeHidden = _hidden.Checked;
+        _s.Exclusions = _exclusions.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        _s.GitPath = git;
+        _s.StartWithWindows = _startWithWindows.Checked;
+        _s.RunOnStart = _runOnStart.Checked;
+        _s.IntervalHours = (int)_interval.Value;
+        _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
+        _s.DirtyWarningThreshold = (int)_threshold.Value;
+        return true;
+    }
+}

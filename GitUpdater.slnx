@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="GitUpdater.App/GitUpdater.App.csproj" />
+  <Project Path="GitUpdater.Core/GitUpdater.Core.csproj" />
+  <Project Path="GitUpdater.Tests/GitUpdater.Tests.csproj" />
+</Solution>

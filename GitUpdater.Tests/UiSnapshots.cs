@@ -1,0 +1,106 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Windows.Forms;
+using GitUpdater.App;
+using GitUpdater.Core;
+
+/// <summary>Dibuja las ventanas con datos de ejemplo y las guarda como PNG para revisarlas sin abrir la aplicación.</summary>
+static class UiSnapshots
+{
+    public static int Run(string outDir)
+    {
+        Directory.CreateDirectory(outDir);
+        var data = Path.Combine(Path.GetTempPath(), "gitupdater-ui-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(data);
+        Environment.SetEnvironmentVariable("GITUPDATER_DATA", data);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        var results = new List<RepoResult>
+        {
+            new() { Path = Path.Combine(home, "Documents", "nbar"), Status = RepoStatus.Updated, Branch = "main", Detail = "25 commit(s) nuevos en 'main'." },
+            new() { Path = Path.Combine(home, "Documents", "garmin"), Status = RepoStatus.UpToDate, Branch = "main", Warnings = { "2 commit(s) sin subir" } },
+            new() { Path = Path.Combine(home, "Documents", "caldo"), Status = RepoStatus.UpToDate, Branch = "main" },
+            new() { Path = Path.Combine(home, "zeus"), Status = RepoStatus.Error, Branch = "master", HasLocalChanges = true,
+                    Detail = "error: Your local changes to the following files would be overwritten by merge:\n\tsrc/App.tsx\n\tsrc/pages/Contacto.tsx\nPlease commit your changes or stash them before you merge.\nUpdating 8d0142a..3fc15c2\nAborting",
+                    SuggestedCommand = $"git -C \"{Path.Combine(home, "zeus")}\" stash push --include-untracked" },
+            new() { Path = Path.Combine(home, "Documents", "GitHub", "Configurations"), Status = RepoStatus.Diverged, Branch = "bugfix-2.1.x",
+                    Detail = "'bugfix-2.1.x' tiene 3 commit(s) locales y 3 remotos. No comparten historia (probablemente se reescribió en el remoto).",
+                    SuggestedCommand = $"git -C \"{Path.Combine(home, "Documents", "GitHub", "Configurations")}\" pull --no-rebase" },
+            new() { Path = Path.Combine(home, "Documents", "GitHub", "Marlin"), Status = RepoStatus.Error, Branch = "bugfix-2.1.x-swx2",
+                    Detail = "La rama remota ya no existe en el servidor (¿se renombró o se borró?). Cambia de rama o asigna otra con: git branch --set-upstream-to=origin/<rama>" },
+            new() { Path = Path.Combine(home, "Documents", "laser"), Status = RepoStatus.Diverged, Branch = "main", CanMerge = true,
+                    Detail = "'main' tiene 1 commit(s) locales y 2 remotos. Se pueden fusionar sin conflictos.", Warnings = { "30 archivos con cambios sin guardar" } },
+            new() { Path = Path.Combine(home, "proyecto-sin-remoto"), Status = RepoStatus.Skipped, Detail = "No tiene remoto configurado." },
+        };
+        foreach (var r in results) if (r.SuggestedCommand.Length == 0) r.SuggestedCommand = $"git -C \"{r.Path}\" status -sb";
+        HistoryStore.SaveLast(results);
+        for (var i = 0; i < 3; i++)
+        {
+            var rec = RunRecord.From(results, DateTime.Now.AddHours(-i * 6 - 1), i == 0 ? "manual" : "automática");
+            rec.End = rec.Start.AddSeconds(14 + i);
+            HistoryStore.Append(rec);
+        }
+
+        ApplicationConfiguration.Initialize();
+        var controller = new AppController();
+
+        using (var main = new MainForm(controller))
+        {
+            Show(main);
+            Save(main, Path.Combine(outDir, "1-repositorios.png"));
+
+            var tabs = Find<TabControl>(main)!;
+            tabs.SelectedIndex = 1;
+            Pump();
+            Save(main, Path.Combine(outDir, "2-historial.png"));
+        }
+
+        var s = controller.Settings.Clone();
+        s.Exclusions.Add("node_modules");
+        using var settings = new SettingsForm(s);
+        Show(settings);
+        var tabsS = Find<TabControl>(settings)!;
+        for (var i = 0; i < tabsS.TabCount; i++)
+        {
+            tabsS.SelectedIndex = i;
+            Pump();
+            Save(settings, Path.Combine(outDir, $"3-ajustes-{i + 1}.png"));
+        }
+
+        try { Directory.Delete(data, true); } catch { }
+        return 0;
+    }
+
+    static void Show(Form f)
+    {
+        f.StartPosition = FormStartPosition.Manual;
+        f.Location = new Point(-4000, 100); // fuera de la pantalla: solo interesa dibujarla
+        f.ShowInTaskbar = false;
+        f.Show();
+        Pump();
+    }
+
+    static void Pump()
+    {
+        for (var i = 0; i < 5; i++) { Application.DoEvents(); Thread.Sleep(30); }
+    }
+
+    static void Save(Form f, string path)
+    {
+        // DrawToBitmap dibuja la ventana entera (con la barra de título), así que se usa el tamaño completo.
+        using var bmp = new Bitmap(f.Width, f.Height);
+        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+        bmp.Save(path, ImageFormat.Png);
+        Console.WriteLine("Guardado " + path);
+    }
+
+    static T? Find<T>(Control parent) where T : Control
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c is T t) return t;
+            if (Find<T>(c) is { } inner) return inner;
+        }
+        return null;
+    }
+}

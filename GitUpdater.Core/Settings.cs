@@ -1,0 +1,145 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace GitUpdater.Core;
+
+public enum NotifyMode { Never, OnProblems, Always }
+
+public sealed class AppSettings
+{
+    /// <summary>Carpetas donde se buscan repositorios.</summary>
+    public List<string> Folders { get; set; } = DefaultFolders();
+
+    /// <summary>Niveles de subcarpetas que se revisan dentro de cada carpeta.</summary>
+    public int Depth { get; set; } = 4;
+
+    public bool IncludeHidden { get; set; }
+
+    /// <summary>Nombres de carpeta o rutas completas que se ignoran.</summary>
+    public List<string> Exclusions { get; set; } = new();
+
+    /// <summary>Ruta de git.exe; vacío = buscarlo automáticamente.</summary>
+    public string GitPath { get; set; } = "";
+
+    public bool StartWithWindows { get; set; }
+
+    /// <summary>Ejecutar automáticamente al abrir la aplicación.</summary>
+    public bool RunOnStart { get; set; }
+
+    /// <summary>Ejecutar cada X horas mientras la aplicación esté abierta (0 = solo manual).</summary>
+    public int IntervalHours { get; set; }
+
+    public NotifyMode Notify { get; set; } = NotifyMode.OnProblems;
+
+    /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
+    public int DirtyWarningThreshold { get; set; } = 25;
+
+    /// <summary>Repositorios que se actualizan a la vez.</summary>
+    public int Parallelism { get; set; } = 4;
+
+    public AppSettings Clone() => new()
+    {
+        Folders = new List<string>(Folders),
+        Depth = Depth,
+        IncludeHidden = IncludeHidden,
+        Exclusions = new List<string>(Exclusions),
+        GitPath = GitPath,
+        StartWithWindows = StartWithWindows,
+        RunOnStart = RunOnStart,
+        IntervalHours = IntervalHours,
+        Notify = Notify,
+        DirtyWarningThreshold = DirtyWarningThreshold,
+        Parallelism = Parallelism,
+    };
+
+    public static List<string> DefaultFolders()
+    {
+        var list = new List<string>();
+        foreach (var f in new[]
+                 {
+                     Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                     Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                 })
+        {
+            if (!string.IsNullOrWhiteSpace(f) && !list.Contains(f, StringComparer.OrdinalIgnoreCase)) list.Add(f);
+        }
+        return list;
+    }
+
+    /// <summary>Deja los valores dentro de rangos razonables.</summary>
+    public void Normalize()
+    {
+        Folders = Folders.Select(f => f.Trim()).Where(f => f.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Exclusions = Exclusions.Select(e => e.Trim()).Where(e => e.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        Depth = Math.Clamp(Depth, 0, 10);
+        IntervalHours = Math.Clamp(IntervalHours, 0, 168);
+        DirtyWarningThreshold = Math.Clamp(DirtyWarningThreshold, 1, 100000);
+        Parallelism = Math.Clamp(Parallelism, 1, 16);
+        GitPath = GitPath.Trim();
+    }
+}
+
+public static class AppPaths
+{
+    /// <summary>%AppData%\GitUpdater (o la carpeta de la variable GITUPDATER_DATA, que usan las pruebas).</summary>
+    public static string DataDir
+    {
+        get
+        {
+            var custom = Environment.GetEnvironmentVariable("GITUPDATER_DATA");
+            var dir = !string.IsNullOrWhiteSpace(custom)
+                ? custom
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "GitUpdater");
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+    }
+
+    public static string SettingsFile => Path.Combine(DataDir, "settings.json");
+    public static string HistoryFile => Path.Combine(DataDir, "history.json");
+    public static string LastRunFile => Path.Combine(DataDir, "last-run.json");
+}
+
+public static class Json
+{
+    public static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public static T? ReadFile<T>(string path) where T : class
+    {
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<T>(File.ReadAllText(path), Options) : null;
+        }
+        catch
+        {
+            return null; // archivo dañado: se empieza de cero
+        }
+    }
+
+    public static void WriteFile<T>(string path, T value)
+    {
+        var temp = path + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(value, Options));
+        File.Move(temp, path, overwrite: true);
+    }
+}
+
+public static class SettingsStore
+{
+    public static AppSettings Load()
+    {
+        var s = Json.ReadFile<AppSettings>(AppPaths.SettingsFile) ?? new AppSettings();
+        s.Normalize();
+        return s;
+    }
+
+    public static void Save(AppSettings settings)
+    {
+        settings.Normalize();
+        Json.WriteFile(AppPaths.SettingsFile, settings);
+    }
+}
