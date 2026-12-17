@@ -32,7 +32,14 @@ static class UiSnapshots
                     Detail = "'main' tiene 1 commit(s) locales y 2 remotos. Se pueden fusionar sin conflictos.", Warnings = { "30 archivos con cambios sin guardar" } },
             new() { Path = Path.Combine(home, "proyecto-sin-remoto"), Status = RepoStatus.Skipped, Detail = "No tiene remoto configurado." },
         };
-        results[0].PulledAt = DateTime.Now;                          // nbar: acaba de bajar cambios
+        results.Add(new() { Path = Path.Combine(home, "Documents", "web"), Status = RepoStatus.UpToDate, Branch = "main", Ahead = 3,
+                            Warnings = { "3 commit(s) sin subir" }, SuggestedCommand = "git push" });
+        results.Add(new() { Path = Path.Combine(home, "Documents", "api"), Status = RepoStatus.Behind, Branch = "develop", Behind = 5,
+                            Detail = "Hay 5 commit(s) por bajar en 'develop'." });
+        results[0].Behind = 0;
+        results[0].NewCommits = new() { "3fc15c2 Arregla el menú móvil (Ana)", "8d0142a Actualiza dependencias (Luis)", "a1b2c3d Añade la página de contacto (Ana)" };
+        results[1].Ahead = 2;
+        results[0].PulledAt = DateTime.Now;                        // nbar: acaba de bajar cambios
         results[1].PulledAt = DateTime.Now.AddDays(-2).AddHours(-3); // garmin: bajó cambios hace dos días
         results[3].PulledAt = DateTime.Now.AddDays(-9);              // zeus
         foreach (var r in results) if (r.SuggestedCommand.Length == 0) r.SuggestedCommand = $"git -C \"{r.Path}\" status -sb";
@@ -60,7 +67,7 @@ static class UiSnapshots
 
         var s = controller.Settings.Clone();
         s.Exclusions.Add("node_modules");
-        using var settings = new SettingsForm(s);
+        using var settings = new SettingsForm(s, controller);
         Show(settings);
         var tabsS = Find<TabControl>(settings)!;
         for (var i = 0; i < tabsS.TabCount; i++)
@@ -72,7 +79,7 @@ static class UiSnapshots
 
         // La ruta de git detectada se enseña en el cuadro, pero al guardar no se fija como ruta manual.
         var fromForm = typeof(SettingsForm).GetMethod("FromForm", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        var gitBox = Find<TextBox>(Find<TabControl>(settings)!.TabPages[2])!;
+        var gitBox = Find<TextBox>(Find<TabControl>(settings)!.TabPages[3])!;
         var detected = GitRunner.Locate(null);
         var ok1 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == "" && gitBox.Text == detected;
         gitBox.Text = typeof(object).Assembly.Location; // un archivo que existe, distinto de git
@@ -80,6 +87,17 @@ static class UiSnapshots
         gitBox.Text = "";
         var ok3 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == "";
         Console.WriteLine($"Ruta de git en ajustes -> detectada no se fija: {ok1}; ruta propia se respeta: {ok2}; vacía = automática: {ok3}");
+
+        settings.Close();
+
+        // Cuadros de diálogo nuevos
+        var pushable = results.Where(r => r.CanPush).ToList();
+        using (var push = new PushDialog(pushable.Select(r => new PushItem(r, Enumerable.Range(1, r.Ahead).Select(n => $"abc{n}de{n} Cambio número {n} (Nelo)").ToList())).ToList()))
+        { Show(push); Save(push, Path.Combine(outDir, "4-subir.png")); }
+        using (var branch = new BranchDialog(results[5].Path, "bugfix-2.1.x-swx2", new[] { "origin/bugfix-2.1.x", "origin/main", "origin/2.0.x" }))
+        { Show(branch); Save(branch, Path.Combine(outDir, "5-rama.png")); }
+        using (var creds = new CredentialsDialog())
+        { Show(creds); Save(creds, Path.Combine(outDir, "6-credenciales.png")); }
 
         try { Directory.Delete(data, true); } catch { }
         return ok1 && ok2 && ok3 ? 0 : 1;

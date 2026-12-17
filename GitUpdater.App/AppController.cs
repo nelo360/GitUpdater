@@ -2,6 +2,13 @@ using GitUpdater.Core;
 
 namespace GitUpdater.App;
 
+/// <summary>Último pull que descargó cambios en un repositorio: cuándo fue y qué commits trajo.</summary>
+public sealed class PullInfo
+{
+    public DateTime Date { get; set; }
+    public List<string> Commits { get; set; } = new();
+}
+
 /// <summary>Lógica de la aplicación sin ventanas: ajustes, ejecuciones, resultados e historial.</summary>
 public sealed class AppController
 {
@@ -9,9 +16,10 @@ public sealed class AppController
     private CancellationTokenSource? _cts;
     private readonly List<RepoResult> _live = new();
 
-    // Fecha del último pull con cambios de cada repositorio; se conserva entre ejecuciones.
-    private readonly Dictionary<string, DateTime> _pulls = new(StringComparer.OrdinalIgnoreCase);
+    // Último pull con cambios de cada repositorio; se conserva entre ejecuciones.
+    private readonly Dictionary<string, PullInfo> _pulls = new(StringComparer.OrdinalIgnoreCase);
     private bool _pullsDirty;
+    private readonly object _gate = new(); // en la app los avisos llegan por el hilo de la interfaz; así tampoco dependemos de eso
 
     public AppSettings Settings { get; private set; }
     public List<RepoResult> Results { get; private set; } = new();
@@ -24,6 +32,7 @@ public sealed class AppController
     public event EventHandler<RunReport>? RunFinished;
     public event EventHandler? RunCancelled;
     public event EventHandler<string>? Failed;
+    public event EventHandler? GitMissing;
     public event EventHandler? ResultsChanged;
     public event EventHandler? SettingsChanged;
 
@@ -38,33 +47,19 @@ public sealed class AppController
         }
         LastRecord = HistoryStore.Load().FirstOrDefault();
 
-        foreach (var (path, date) in Json.ReadFile<Dictionary<string, DateTime>>(AppPaths.PullDatesFile) ?? new())
-            _pulls[path] = date;
+        LoadPulls();
         foreach (var r in Results) Stamp(r); // resultados guardados de antes de que existiera la columna
         SavePulls();
     }
 
-    /// <summary>Si el resultado trae fecha de pull, la recuerda; si no, le pone la última que se conoce.</summary>
-    private void Stamp(RepoResult r)
-    {
-        if (r.PulledAt is { } date)
-        {
-            if (!_pulls.TryGetValue(r.Path, out var known) || known < date) { _pulls[r.Path] = date; _pullsDirty = true; }
-        }
-        else if (_pulls.TryGetValue(r.Path, out var known))
-        {
-            r.PulledAt = known;
-        }
-    }
-
-    private void SavePulls()
-    {
-        if (!_pullsDirty) return;
-        Json.WriteFile(AppPaths.PullDatesFile, _pulls);
-        _pullsDirty = false;
-    }
-
     public GitRunner? Git => _git ??= GitRunner.Create(Settings.GitPath);
+
+    /// <summary>Vuelve a buscar git (por ejemplo, justo después de instalarlo).</summary>
+    public void RefreshGit() => _git = null;
+
+    public GitAccount? Account => Git is { } g ? new GitAccount(g) : null;
+
+    private RepoUpdater? Updater() => Git is { } g ? new RepoUpdater(g, Settings) : null;
 
     public void ApplySettings(AppSettings settings)
     {
@@ -75,28 +70,30 @@ public sealed class AppController
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public async Task RunAsync(string trigger)
+    // ── Ejecuciones ──────────────────────────────────────────────────────────────
+
+    public async Task RunAsync(string trigger, RunMode mode = RunMode.Pull)
     {
         if (IsRunning) return;
         var git = Git;
         if (git is null)
         {
-            Failed?.Invoke(this, "No se encuentra git en este equipo. Instálalo (https://git-scm.com) o indica su ruta en Ajustes.");
+            GitMissing?.Invoke(this, EventArgs.Empty);
             return;
         }
 
         IsRunning = true;
-        _live.Clear();
+        lock (_gate) _live.Clear();
         _cts = new CancellationTokenSource();
         RunStarted?.Invoke(this, EventArgs.Empty);
         try
         {
             var progress = new Progress<RunProgress>(p =>
             {
-                if (p.Last is not null) { Stamp(p.Last); _live.Add(p.Last); }
+                if (p.Last is not null) { Stamp(p.Last); lock (_gate) _live.Add(p.Last); }
                 ProgressChanged?.Invoke(this, p);
             });
-            var report = await UpdateRunner.RunAsync(Settings.Clone(), git, trigger, progress, _cts.Token);
+            var report = await UpdateRunner.RunAsync(Settings.Clone(), git, trigger, progress, _cts.Token, mode);
 
             foreach (var r in report.Results) Stamp(r);
             Results = report.Results;
@@ -108,7 +105,7 @@ public sealed class AppController
         }
         catch (OperationCanceledException)
         {
-            Results = _live.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            lock (_gate) Results = _live.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
             RunCancelled?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
@@ -128,11 +125,22 @@ public sealed class AppController
 
     // ── Acciones sobre un repositorio ────────────────────────────────────────────
 
+    /// <summary>Hace pull de un solo repositorio y refresca su fila.</summary>
     public async Task<RepoResult?> RecheckAsync(string path)
     {
-        var git = Git;
-        if (git is null) return null;
-        var fresh = await new RepoUpdater(git, Settings).UpdateAsync(path);
+        var u = Updater();
+        if (u is null) return null;
+        var fresh = await u.UpdateAsync(path);
+        Replace(fresh);
+        return fresh;
+    }
+
+    /// <summary>Consulta el servidor (sin hacer pull) para un solo repositorio y refresca su fila.</summary>
+    public async Task<RepoResult?> CheckRepoAsync(string path)
+    {
+        var u = Updater();
+        if (u is null) return null;
+        var fresh = await u.CheckAsync(path);
         Replace(fresh);
         return fresh;
     }
@@ -140,36 +148,61 @@ public sealed class AppController
     public async Task<ActionOutcome> StashAndPullAsync(string path)
     {
         var git = Git;
-        if (git is null) return new(false, "No se encuentra git.");
+        var u = Updater();
+        if (git is null || u is null) return new(false, "No se encuentra git.");
         var before = await HeadAsync(git, path);
-        var outcome = await new RepoUpdater(git, Settings).StashAndPullAsync(path);
-        await AfterActionAsync(git, path, before, outcome);
+        var outcome = await u.StashAndPullAsync(path);
+        await AfterPullActionAsync(git, path, before, outcome);
         return outcome;
     }
 
     public async Task<ActionOutcome> MergeAsync(string path)
     {
         var git = Git;
-        if (git is null) return new(false, "No se encuentra git.");
+        var u = Updater();
+        if (git is null || u is null) return new(false, "No se encuentra git.");
         var before = await HeadAsync(git, path);
-        var outcome = await new RepoUpdater(git, Settings).MergeAsync(path);
-        await AfterActionAsync(git, path, before, outcome);
+        var outcome = await u.MergeAsync(path);
+        await AfterPullActionAsync(git, path, before, outcome);
         return outcome;
     }
 
-    private static async Task<string> HeadAsync(GitRunner git, string path) => (await git.RunAsync(path, new[] { "rev-parse", "HEAD" })).Text;
+    public async Task<List<string>> UnpushedAsync(string path) =>
+        Updater() is { } u ? await u.UnpushedCommitsAsync(path) : new List<string>();
 
-    /// <summary>Vuelve a comprobar el repositorio y, si la acción trajo commits nuevos, anota la fecha del pull.</summary>
-    private async Task AfterActionAsync(GitRunner git, string path, string headBefore, ActionOutcome outcome)
+    /// <summary>Sube la rama actual (push normal, nunca forzado) y refresca la fila con una comprobación.</summary>
+    public async Task<ActionOutcome> PushAsync(string path)
     {
-        var fresh = await RecheckAsync(path);
-        if (fresh is null || !outcome.Ok || await HeadAsync(git, path) == headBefore) return;
+        var u = Updater();
+        if (u is null) return new(false, "No se encuentra git.");
+        var outcome = await u.PushAsync(path);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
 
-        fresh.PulledAt = DateTime.Now;
-        Stamp(fresh);
-        SavePulls();
-        HistoryStore.SaveLast(Results);
-        ResultsChanged?.Invoke(this, EventArgs.Empty);
+    public async Task<(ActionOutcome Outcome, List<string> Branches)> PruneAndListBranchesAsync(string path) =>
+        Updater() is { } u ? await u.PruneAndListRemoteBranchesAsync(path) : (new ActionOutcome(false, "No se encuentra git."), new List<string>());
+
+    /// <summary>Cambia la rama remota que sigue la rama actual (o, con null, deja de seguir ninguna) y refresca la fila.</summary>
+    public async Task<ActionOutcome> SetUpstreamAsync(string path, string? remoteBranch)
+    {
+        var u = Updater();
+        if (u is null) return new(false, "No se encuentra git.");
+        var outcome = remoteBranch is null ? await u.UnsetUpstreamAsync(path) : await u.SetUpstreamAsync(path, remoteBranch);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
+
+    public async Task<string?> WebUrlAsync(string path) => Updater() is { } u ? await u.WebUrlAsync(path) : null;
+
+    /// <summary>Permite iniciar sesión en el servidor del repositorio y refresca la fila.</summary>
+    public async Task<ActionOutcome> LoginAsync(string path)
+    {
+        var u = Updater();
+        if (u is null) return new(false, "No se encuentra git.");
+        var outcome = await u.LoginAsync(path);
+        if (outcome.Ok) await CheckRepoAsync(path);
+        return outcome;
     }
 
     /// <summary>Añade el repositorio a las exclusiones y lo quita de la lista.</summary>
@@ -183,6 +216,23 @@ public sealed class AppController
         ResultsChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private static async Task<string> HeadAsync(GitRunner git, string path) => (await git.RunAsync(path, new[] { "rev-parse", "HEAD" })).Text;
+
+    /// <summary>Vuelve a comprobar el repositorio y, si la acción trajo commits nuevos, anota la fecha y los commits.</summary>
+    private async Task AfterPullActionAsync(GitRunner git, string path, string headBefore, ActionOutcome outcome)
+    {
+        var fresh = await RecheckAsync(path);
+        var after = await HeadAsync(git, path);
+        if (fresh is null || !outcome.Ok || after == headBefore) return;
+
+        fresh.PulledAt = DateTime.Now;
+        fresh.NewCommits = (await git.RunAsync(path, new[] { "log", "--format=%h %s (%an)", "-n", "50", $"{headBefore}..{after}" })).Lines.ToList();
+        Stamp(fresh);
+        SavePulls();
+        HistoryStore.SaveLast(Results);
+        ResultsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void Replace(RepoResult fresh)
     {
         Stamp(fresh);
@@ -191,5 +241,52 @@ public sealed class AppController
         if (i >= 0) Results[i] = fresh; else Results.Add(fresh);
         HistoryStore.SaveLast(Results);
         ResultsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    // ── Último pull con cambios ──────────────────────────────────────────────────
+
+    private void LoadPulls()
+    {
+        var current = Json.ReadFile<Dictionary<string, PullInfo>>(AppPaths.PullDatesFile);
+        if (current is not null)
+        {
+            foreach (var (path, info) in current) _pulls[path] = info;
+            return;
+        }
+        // Formato anterior: solo la fecha.
+        foreach (var (path, date) in Json.ReadFile<Dictionary<string, DateTime>>(AppPaths.PullDatesFile) ?? new())
+            _pulls[path] = new PullInfo { Date = date };
+        _pullsDirty = _pulls.Count > 0;
+    }
+
+    /// <summary>Si el resultado trae un pull con cambios, lo recuerda; si no, le pone el último que se conoce.</summary>
+    private void Stamp(RepoResult r)
+    {
+        lock (_gate)
+        {
+            if (r.PulledAt is { } date)
+            {
+                if (!_pulls.TryGetValue(r.Path, out var known) || known.Date < date)
+                {
+                    _pulls[r.Path] = new PullInfo { Date = date, Commits = r.NewCommits.ToList() };
+                    _pullsDirty = true;
+                }
+            }
+            else if (_pulls.TryGetValue(r.Path, out var known))
+            {
+                r.PulledAt = known.Date;
+                if (r.NewCommits.Count == 0) r.NewCommits = known.Commits.ToList();
+            }
+        }
+    }
+
+    private void SavePulls()
+    {
+        lock (_gate)
+        {
+            if (!_pullsDirty) return;
+            Json.WriteFile(AppPaths.PullDatesFile, _pulls);
+            _pullsDirty = false;
+        }
     }
 }

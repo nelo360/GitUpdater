@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using GitUpdater.Core;
 
 namespace GitUpdater.App;
@@ -10,6 +11,8 @@ public sealed class MainForm : Form
     private readonly AppController _c;
 
     private readonly Button _run = new() { Text = "Actualizar ahora", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Button _check = new() { Text = "Comprobar", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Button _pushAll = new() { Text = "Subir pendientes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
@@ -23,8 +26,12 @@ public sealed class MainForm : Form
     private readonly TextBox _historyDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
 
     private readonly ContextMenuStrip _menu = new();
+    private readonly List<ToolStripItem> _singleOnly = new();
+    private readonly ToolStripMenuItem _miPush = new("Subir (push)…");
     private readonly ToolStripMenuItem _miStash = new("Guardar mis cambios (stash), hacer pull y devolverlos…");
     private readonly ToolStripMenuItem _miMerge = new("Fusionar con el remoto (merge)…");
+    private readonly ToolStripMenuItem _miBranch = new("Elegir otra rama remota…");
+    private readonly ToolStripMenuItem _miLogin = new("Iniciar sesión / probar acceso…");
     private readonly ToolStripMenuItem _miCopyCmd = new("Copiar comando sugerido");
 
     private List<RunRecord> _runs = new();
@@ -36,8 +43,8 @@ public sealed class MainForm : Form
         Text = "GitUpdater";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(1040, 640);
-        MinimumSize = new Size(760, 440);
+        ClientSize = new Size(1120, 660);
+        MinimumSize = new Size(820, 460);
 
         BuildLayout();
         BuildGrid();
@@ -55,12 +62,12 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _run, _cancel, _settings, _onlyAttention });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _cancel, _settings, _onlyAttention });
 
         var repos = new TabPage("Repositorios");
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
         table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        table.RowStyles.Add(new RowStyle(SizeType.Absolute, 130));
+        table.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
         table.Controls.Add(_grid, 0, 0);
         table.Controls.Add(_detail, 0, 1);
         repos.Controls.Add(table);
@@ -82,6 +89,9 @@ public sealed class MainForm : Form
         Controls.Add(bottom);
         Controls.Add(_bar);
         Controls.Add(top);
+
+        new ToolTip().SetToolTip(_check, "Consulta el servidor y cuenta los commits por subir y por bajar, sin cambiar nada");
+        new ToolTip().SetToolTip(_pushAll, "Sube los commits que aún no están en el servidor (te enseña antes qué se va a enviar)");
     }
 
     private void BuildGrid()
@@ -92,76 +102,98 @@ public sealed class MainForm : Form
         _grid.AllowUserToResizeRows = false;
         _grid.ReadOnly = true;
         _grid.RowHeadersVisible = false;
-        _grid.MultiSelect = false;
+        _grid.MultiSelect = true;
         _grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         _grid.BackgroundColor = SystemColors.Window;
         _grid.BorderStyle = BorderStyle.None;
         _grid.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
         _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
 
+        var center = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 100 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Repositorio", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn
-        {
-            Name = PullColumn,
-            HeaderText = "Último pull",
-            Width = 120,
-            HeaderCell = { ToolTipText = "Fecha del último pull que descargó cambios" },
-        });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subir", HeaderText = "Por subir", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits locales que el servidor aún no tiene" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Bajar", HeaderText = "Por bajar", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits del servidor que aún no tienes" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = PullColumn, HeaderText = "Último pull", Width = 120, HeaderCell = { ToolTipText = "Fecha del último pull que descargó cambios" } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Detalle", HeaderText = "Detalle", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Avisos", HeaderText = "Avisos", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24 });
 
-        // La fecha se ordena como fecha, no como texto.
+        // Las fechas y los números se ordenan como tales, no como texto.
         _grid.SortCompare += (_, e) =>
         {
-            if (e.Column.Name != PullColumn) return;
-            var a = (_grid.Rows[e.RowIndex1].Tag as RepoResult)?.PulledAt;
-            var b = (_grid.Rows[e.RowIndex2].Tag as RepoResult)?.PulledAt;
-            e.SortResult = Nullable.Compare(a, b);
+            var a = _grid.Rows[e.RowIndex1].Tag as RepoResult;
+            var b = _grid.Rows[e.RowIndex2].Tag as RepoResult;
+            switch (e.Column.Name)
+            {
+                case PullColumn: e.SortResult = Nullable.Compare(a?.PulledAt, b?.PulledAt); break;
+                case "Subir": e.SortResult = (a?.Ahead ?? 0).CompareTo(b?.Ahead ?? 0); break;
+                case "Bajar": e.SortResult = (a?.Behind ?? 0).CompareTo(b?.Behind ?? 0); break;
+                default: return;
+            }
             e.Handled = true;
         };
     }
 
     private void BuildMenu()
     {
-        var open = new ToolStripMenuItem("Abrir carpeta");
+        T Single<T>(T item) where T : ToolStripItem { _singleOnly.Add(item); return item; }
+
+        var open = Single(new ToolStripMenuItem("Abrir carpeta"));
         open.Click += (_, _) => WithSelected(r => Shell.OpenFolder(r.Path));
-        var term = new ToolStripMenuItem("Abrir terminal aquí");
+        var term = Single(new ToolStripMenuItem("Abrir terminal aquí"));
         term.Click += (_, _) => WithSelected(r => Shell.OpenTerminal(r.Path));
-        var code = new ToolStripMenuItem("Abrir en Visual Studio Code");
+        var code = Single(new ToolStripMenuItem("Abrir en Visual Studio Code"));
         code.Click += (_, _) => WithSelected(r =>
         {
             if (!Shell.OpenVsCode(r.Path))
                 MessageBox.Show(this, "No se ha encontrado Visual Studio Code (el comando 'code' no está en el PATH).", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
         });
-        var copyPath = new ToolStripMenuItem("Copiar ruta");
+        var web = Single(new ToolStripMenuItem("Abrir en la web (GitHub, GitLab…)"));
+        web.Click += async (_, _) => await WithSelectedAsync(OpenWebAsync);
+        var copyPath = Single(new ToolStripMenuItem("Copiar ruta"));
         copyPath.Click += (_, _) => WithSelected(r => Clipboard.SetText(r.Path));
-        _miCopyCmd.Click += (_, _) => WithSelected(r => Clipboard.SetText(r.SuggestedCommand));
+        Single(_miCopyCmd).Click += (_, _) => WithSelected(r => Clipboard.SetText(r.SuggestedCommand));
 
+        _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
         _miStash.Click += async (_, _) => await WithSelectedAsync(StashAndPullAsync);
         _miMerge.Click += async (_, _) => await WithSelectedAsync(MergeAsync);
-        var resolve = new ToolStripMenuItem("Resolver");
-        resolve.DropDownItems.AddRange(new ToolStripItem[] { _miStash, _miMerge });
+        _miBranch.Click += async (_, _) => await WithSelectedAsync(ChooseBranchAsync);
+        _miLogin.Click += async (_, _) => await WithSelectedAsync(LoginAsync);
+        var resolve = Single(new ToolStripMenuItem("Resolver"));
+        resolve.DropDownItems.AddRange(new ToolStripItem[] { _miStash, _miMerge, _miBranch, _miLogin });
 
-        var recheck = new ToolStripMenuItem("Volver a comprobar este repositorio");
-        recheck.Click += async (_, _) => await WithSelectedAsync(async r => { await _c.RecheckAsync(r.Path); });
-        var exclude = new ToolStripMenuItem("Excluir este repositorio…");
+        var update = Single(new ToolStripMenuItem("Actualizar solo este repositorio"));
+        update.Click += async (_, _) => await WithSelectedAsync(async r => { await _c.RecheckAsync(r.Path); });
+        var check = Single(new ToolStripMenuItem("Comprobar solo este repositorio"));
+        check.Click += async (_, _) => await WithSelectedAsync(async r => { await _c.CheckRepoAsync(r.Path); });
+        var exclude = Single(new ToolStripMenuItem("Excluir este repositorio…"));
         exclude.Click += (_, _) => WithSelected(ExcludeRepo);
 
         _menu.Items.AddRange(new ToolStripItem[]
         {
-            open, term, code, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
-            resolve, recheck, new ToolStripSeparator(), exclude,
+            open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
+            _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
         {
-            var r = Selected();
-            if (r is null) { e.Cancel = true; return; }
-            _miStash.Enabled = r.HasLocalChanges && !_c.IsRunning;
-            _miMerge.Enabled = r.CanMerge && !_c.IsRunning;
-            _miCopyCmd.Enabled = r.SuggestedCommand.Length > 0;
-            resolve.Enabled = !_c.IsRunning;
+            var rows = SelectedAll();
+            if (rows.Count == 0) { e.Cancel = true; return; }
+            var one = rows.Count == 1 ? rows[0] : null;
+            var idle = !_c.IsRunning;
+
+            foreach (var item in _singleOnly) item.Enabled = one is not null && idle;
+            _miCopyCmd.Enabled = one is not null && one.SuggestedCommand.Length > 0;
+            open.Enabled = term.Enabled = code.Enabled = copyPath.Enabled = one is not null; // estas no tocan git
+
+            var pushable = rows.Count(r => r.CanPush);
+            _miPush.Enabled = pushable > 0 && idle;
+            _miPush.Text = rows.Count > 1 ? $"Subir los {pushable} que tienen commits pendientes…" : "Subir (push)…";
+            _miStash.Enabled = one?.HasLocalChanges == true;
+            _miMerge.Enabled = one?.CanMerge == true;
+            _miBranch.Enabled = one?.RemoteBranchGone == true;
+            _miLogin.Enabled = one is not null;
+            resolve.Enabled = one is not null && idle;
         };
         _grid.ContextMenuStrip = _menu;
     }
@@ -169,7 +201,7 @@ public sealed class MainForm : Form
     private void BuildHistory()
     {
         _history.Columns.Add("Fecha", 130);
-        _history.Columns.Add("Origen", 80);
+        _history.Columns.Add("Origen", 90);
         _history.Columns.Add("Revisados", 70, HorizontalAlignment.Right);
         _history.Columns.Add("Actualiz.", 65, HorizontalAlignment.Right);
         _history.Columns.Add("Problemas", 70, HorizontalAlignment.Right);
@@ -179,6 +211,8 @@ public sealed class MainForm : Form
     private void WireEvents()
     {
         _run.Click += async (_, _) => await _c.RunAsync("manual");
+        _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
+        _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _cancel.Click += (_, _) => _c.Cancel();
         _settings.Click += (_, _) => OpenSettings();
         _onlyAttention.CheckedChanged += (_, _) => ReloadGrid();
@@ -187,7 +221,12 @@ public sealed class MainForm : Form
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) WithSelected(r => Shell.OpenFolder(r.Path)); };
         _grid.CellMouseDown += (_, e) =>
         {
-            if (e.Button == MouseButtons.Right && e.RowIndex >= 0) _grid.Rows[e.RowIndex].Selected = true;
+            // Con el botón derecho se selecciona la fila bajo el ratón, salvo que ya forme parte de la selección.
+            if (e.Button == MouseButtons.Right && e.RowIndex >= 0 && !_grid.Rows[e.RowIndex].Selected)
+            {
+                _grid.ClearSelection();
+                _grid.Rows[e.RowIndex].Selected = true;
+            }
         };
         _history.SelectedIndexChanged += (_, _) => ShowHistoryDetail();
 
@@ -205,7 +244,7 @@ public sealed class MainForm : Form
             _bar.Maximum = Math.Max(1, p.Total);
             _bar.Value = Math.Min(p.Done, _bar.Maximum);
             if (p.Last is not null && Passes(p.Last)) AddRow(p.Last);
-            _status.Text = $"Actualizando… {p.Done} de {p.Total}";
+            _status.Text = $"Trabajando… {p.Done} de {p.Total}";
         };
         _c.RunFinished += (_, _) => { FinishRun(); ReloadHistory(); };
         _c.RunCancelled += (_, _) => { FinishRun(); _status.Text = "Cancelado. Los resultados son parciales."; };
@@ -214,6 +253,10 @@ public sealed class MainForm : Form
             FinishRun();
             MessageBox.Show(this, msg, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         };
+        _c.GitMissing += async (_, _) =>
+        {
+            if (Visible) await GitSetup.OfferInstallAsync(this, _c);
+        };
         _c.ResultsChanged += (_, _) => ReloadGrid();
     }
 
@@ -221,9 +264,8 @@ public sealed class MainForm : Form
 
     private void SetRunningState(bool running)
     {
-        _run.Enabled = !running;
+        _run.Enabled = _check.Enabled = _pushAll.Enabled = _settings.Enabled = !running;
         _cancel.Enabled = running;
-        _settings.Enabled = !running;
     }
 
     private void FinishRun()
@@ -239,23 +281,24 @@ public sealed class MainForm : Form
         var rec = _c.LastRecord;
         if (_c.LastRunTime is not { } time || rec is null)
         {
-            _status.Text = "Todavía no se ha ejecutado. Pulsa «Actualizar ahora».";
+            _status.Text = "Todavía no se ha ejecutado. Pulsa «Actualizar ahora» o «Comprobar».";
             return;
         }
         _status.Text = $"Última ejecución: {time:dd/MM/yyyy HH:mm} — {rec.Total} repositorios, {rec.Updated} actualizados, " +
-                       $"{rec.UpToDate} al día, {rec.Skipped} omitidos, {rec.Problems} con problemas";
+                       $"{rec.UpToDate} al día" + (rec.Behind > 0 ? $", {rec.Behind} por bajar" : "") +
+                       $", {rec.Skipped} omitidos, {rec.Problems} con problemas";
     }
 
-    private bool Passes(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention;
+    private bool Passes(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention || r.Status == RepoStatus.Behind || r.CanPush;
 
     private void ReloadGrid()
     {
-        var selected = Selected()?.Path;
+        var selected = SelectedAll().Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _grid.Rows.Clear();
         foreach (var r in _c.Results.Where(Passes).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)) AddRow(r);
-        if (selected is not null)
-            foreach (DataGridViewRow row in _grid.Rows)
-                if (((RepoResult)row.Tag!).Path == selected) { row.Selected = true; break; }
+
+        foreach (DataGridViewRow row in _grid.Rows)
+            row.Selected = selected.Contains(((RepoResult)row.Tag!).Path);
         if (_grid.Rows.Count > 0 && _grid.SelectedRows.Count == 0) _grid.Rows[0].Selected = true;
         ShowDetail();
     }
@@ -263,12 +306,16 @@ public sealed class MainForm : Form
     private void AddRow(RepoResult r)
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
-        var i = _grid.Rows.Add(r.Status.Label(), Shell.Shorten(r.Path), r.Branch, r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings));
+        var i = _grid.Rows.Add(
+            r.Status.Label(), Shell.Shorten(r.Path), r.Branch,
+            r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
+            r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings));
         var row = _grid.Rows[i];
         row.Tag = r;
         row.DefaultCellStyle.BackColor = r.Status switch
         {
             RepoStatus.Updated => Color.FromArgb(230, 244, 234),
+            RepoStatus.Behind => Color.FromArgb(227, 240, 253),
             RepoStatus.Skipped => Color.FromArgb(243, 243, 243),
             RepoStatus.Diverged => Color.FromArgb(255, 244, 214),
             RepoStatus.Conflict or RepoStatus.Error => Color.FromArgb(253, 227, 225),
@@ -278,16 +325,35 @@ public sealed class MainForm : Form
         row.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
     }
 
-    private RepoResult? Selected() => _grid.SelectedRows.Count > 0 ? _grid.SelectedRows[0].Tag as RepoResult : null;
+    /// <summary>Los resultados de todas las filas seleccionadas.</summary>
+    private List<RepoResult> SelectedAll() =>
+        _grid.SelectedRows.Cast<DataGridViewRow>().OrderBy(r => r.Index).Select(r => r.Tag).OfType<RepoResult>().ToList();
+
+    /// <summary>El resultado de la fila seleccionada (si hay varias, la primera).</summary>
+    private RepoResult? Selected() => SelectedAll().FirstOrDefault();
 
     private void ShowDetail()
     {
-        var r = Selected();
-        if (r is null) { _detail.Clear(); return; }
+        var all = SelectedAll();
+        if (all.Count == 0) { _detail.Clear(); return; }
+        if (all.Count > 1)
+        {
+            _detail.Text = $"{all.Count} repositorios seleccionados · {all.Count(r => r.CanPush)} con commits pendientes de subir.";
+            return;
+        }
+
+        var r = all[0];
         var lines = new List<string> { r.Path, $"Estado: {r.Status.Label()}" + (r.Branch.Length > 0 ? $"   Rama: {r.Branch}" : "") };
+        if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Warnings.Count > 0) { lines.Add(""); lines.AddRange(r.Warnings.Select(w => "⚠ " + w)); }
+        if (r.NewCommits.Count > 0)
+        {
+            lines.Add("");
+            lines.Add("Commits que trajo ese pull:");
+            lines.AddRange(r.NewCommits.Select(c => "  " + c));
+        }
         if (r.Status.IsProblem() || r.Status == RepoStatus.Skipped) { lines.Add(""); lines.Add("Comando sugerido:  " + r.SuggestedCommand); }
         _detail.Text = string.Join(Environment.NewLine, lines.SelectMany(l => l.Split('\n')).Select(l => l.TrimEnd('\r')));
     }
@@ -313,7 +379,8 @@ public sealed class MainForm : Form
         var lines = new List<string>
         {
             $"{run.End:dd/MM/yyyy HH:mm:ss}  ({(run.End - run.Start).TotalSeconds:0} s, {run.Trigger})",
-            $"{run.Total} revisados · {run.Updated} actualizados · {run.UpToDate} al día · {run.Skipped} omitidos · {run.Problems} con problemas",
+            $"{run.Total} revisados · {run.Updated} actualizados · {run.UpToDate} al día" +
+                (run.Behind > 0 ? $" · {run.Behind} por bajar" : "") + $" · {run.Skipped} omitidos · {run.Problems} con problemas",
             "",
         };
         foreach (var r in run.Items)
@@ -338,6 +405,17 @@ public sealed class MainForm : Form
         if (Selected() is { } r) await action(r);
     }
 
+    private async Task OpenWebAsync(RepoResult r)
+    {
+        var url = await _c.WebUrlAsync(r.Path);
+        if (url is null)
+        {
+            MessageBox.Show(this, "El remoto de este repositorio no es un servidor web (GitHub, GitLab…), así que no hay página que abrir.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+    }
+
     private async Task StashAndPullAsync(RepoResult r)
     {
         var ok = MessageBox.Show(this,
@@ -360,6 +438,81 @@ public sealed class MainForm : Form
         await RunActionAsync(() => _c.MergeAsync(r.Path));
     }
 
+    private async Task ChooseBranchAsync(RepoResult r)
+    {
+        UseWaitCursor = true;
+        (ActionOutcome Outcome, List<string> Branches) prune;
+        try { prune = await _c.PruneAndListBranchesAsync(r.Path); }
+        finally { UseWaitCursor = false; }
+        if (!prune.Outcome.Ok)
+        {
+            MessageBox.Show(this, "No se pudo consultar el servidor:\n" + prune.Outcome.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        using var dlg = new BranchDialog(r.Path, r.Branch, prune.Branches);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        var chosen = dlg.Unset ? null : dlg.Chosen;
+        await RunActionAsync(() => _c.SetUpstreamAsync(r.Path, chosen));
+    }
+
+    private async Task LoginAsync(RepoResult r)
+    {
+        var ok = MessageBox.Show(this,
+            $"Se va a probar el acceso al servidor de:\n\n{r.Path}\n\n" +
+            "Si hacen falta credenciales, git abrirá su ventana de inicio de sesión (o el navegador). " +
+            "Al terminar quedarán guardadas y las actualizaciones automáticas funcionarán sin preguntar.\n\n¿Continuar?",
+            Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+        if (!ok) return;
+        await RunActionAsync(() => _c.LoginAsync(r.Path));
+    }
+
+    /// <summary>Sube los repositorios que el usuario elija entre los que tienen commits pendientes.</summary>
+    private async Task PushAsync(IReadOnlyList<RepoResult> candidates)
+    {
+        var pushable = candidates.Where(r => r.CanPush).ToList();
+        if (pushable.Count == 0)
+        {
+            MessageBox.Show(this, "No hay commits pendientes de subir. Pulsa «Comprobar» para consultar el servidor.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        PushItem[] items;
+        UseWaitCursor = true;
+        try { items = await Task.WhenAll(pushable.Select(async r => new PushItem(r, await _c.UnpushedAsync(r.Path)))); }
+        finally { UseWaitCursor = false; }
+
+        using var dlg = new PushDialog(items);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        var chosen = dlg.Selected;
+        var done = new List<string>();
+        var failed = new List<string>();
+        SetRunningState(true);
+        _cancel.Enabled = false;
+        try
+        {
+            for (var i = 0; i < chosen.Count; i++)
+            {
+                _status.Text = $"Subiendo {i + 1} de {chosen.Count}… {Shell.Shorten(chosen[i].Path)}";
+                var outcome = await _c.PushAsync(chosen[i].Path);
+                (outcome.Ok ? done : failed).Add(outcome.Ok
+                    ? Shell.Shorten(chosen[i].Path)
+                    : $"{Shell.Shorten(chosen[i].Path)}\n    {outcome.Message.Replace("\n", "\n    ")}");
+            }
+        }
+        finally
+        {
+            SetRunningState(false);
+            UpdateStatusText();
+        }
+
+        var text = $"Subidos correctamente: {done.Count}";
+        if (done.Count > 0) text += "\n  " + string.Join("\n  ", done);
+        if (failed.Count > 0) text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
+        MessageBox.Show(this, text, Text, MessageBoxButtons.OK, failed.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+    }
+
     private async Task RunActionAsync(Func<Task<ActionOutcome>> action)
     {
         UseWaitCursor = true;
@@ -380,7 +533,7 @@ public sealed class MainForm : Form
 
     private void OpenSettings()
     {
-        using var dlg = new SettingsForm(_c.Settings.Clone());
+        using var dlg = new SettingsForm(_c.Settings.Clone(), _c);
         if (dlg.ShowDialog(this) == DialogResult.OK) _c.ApplySettings(dlg.Result);
     }
 }

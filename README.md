@@ -1,37 +1,68 @@
 # GitUpdater
 
-Aplicación de bandeja para Windows que hace `git pull` en todos tus repositorios y te resume lo que ha pasado.
+Aplicación de bandeja para Windows que hace `git pull` en todos tus repositorios, te dice cuáles tienen commits
+por subir y te deja subirlos, todo con un resumen de lo que ha pasado.
+
+## Qué versión usar
+
+| Archivo | Tamaño | Cuándo |
+|---|---|---|
+| `GitUpdater.exe` | ~47 MB | Lleva .NET dentro. Funciona en cualquier Windows de 64 bits sin instalar nada. |
+| `GitUpdater-Light.exe` | ~0,4 MB | Si el equipo no tiene .NET 10 (Desktop Runtime), te lo ofrece: lo descarga del enlace oficial de Microsoft, comprueba su firma digital y lo instala (Windows pide permiso de administrador). Después arranca la aplicación, que deja en `%LocalAppData%\GitUpdater\app`. |
+
+Las dos hacen exactamente lo mismo. Ambas necesitan [git](https://git-scm.com); si no lo encuentran, **Ajustes > Avanzado**
+(o el aviso al pulsar *Actualizar*) ofrece descargar e instalar Git for Windows desde su página oficial de GitHub,
+verificando el SHA-256 publicado y la firma digital antes de ejecutarlo. Siempre se pregunta antes de descargar o instalar.
 
 ## Uso
 
-1. Ejecuta `GitUpdater.exe` (no necesita instalar .NET; sí necesita [git](https://git-scm.com) instalado).
+1. Ejecuta la aplicación.
 2. En **Ajustes** elige las carpetas donde buscar, cuándo ejecutar y si quieres que arranque con Windows.
-3. Pulsa **Actualizar ahora**. Al cerrar la ventana la aplicación sigue en la bandeja; se sale con *Salir* en el menú del icono.
+3. Pulsa **Actualizar ahora** (hace pull) o **Comprobar** (solo consulta el servidor y cuenta, sin cambiar nada).
+   Al cerrar la ventana la aplicación sigue en la bandeja; se sale con *Salir* en el menú del icono.
 
 `GitUpdater.exe --background` arranca directamente en la bandeja (es lo que usa el inicio con Windows).
 
 ## Qué hace con cada repositorio
 
 Solo avanza la rama cuando es un *fast-forward*. Nunca hace commits de fusión, rebase ni stash por su cuenta,
-y no deja ningún repositorio a medias.
+y no deja ningún repositorio a medias. El push es siempre manual y nunca forzado.
 
 | Estado | Significado |
 |---|---|
 | Actualizado / Al día | Se bajaron commits nuevos / no había nada nuevo |
+| Por bajar | Solo en *Comprobar*: el servidor tiene commits que aún no tienes |
 | Divergente | Hay commits locales y remotos; indica si se pueden fusionar sin conflictos |
 | Conflicto | Al fusionar chocarían ciertos archivos, o ya había conflictos sin resolver |
 | Error | Red, credenciales, cambios sin guardar que se sobrescribirían, rama remota borrada… |
 | Omitido | Sin remoto, sin rama remota asociada, sin commits o con HEAD suelto |
 
-La columna **Último pull** muestra cuándo se bajaron cambios por última vez en cada repositorio; la fecha se
-conserva aunque las siguientes ejecuciones los encuentren al día (se guarda en `pull-dates.json`).
+Columnas: **Por subir** y **Por bajar** (commits de diferencia con el servidor) y **Último pull** (cuándo se bajaron
+cambios por última vez; se conserva aunque las siguientes ejecuciones los encuentren al día). Al seleccionar un
+repositorio, el panel de abajo enseña **qué commits trajo ese pull**.
 
 Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin guardar.
 Los archivos que git marca como modificados sin que su contenido haya cambiado (finales de línea con
 `core.autocrlf`) se refrescan solos antes del pull.
 
-Con el botón derecho sobre un repositorio: abrir carpeta, terminal o VS Code, copiar el comando sugerido y
-**Resolver** (guardar cambios con stash + pull, o fusionar), siempre pidiendo confirmación.
+### Subir (push)
+
+**Subir pendientes…** lista los repositorios con commits sin subir y qué commits son; marcas uno o varios y los sube.
+Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierde nada: te lo explica.
+
+### Menú del botón derecho (acepta varias filas para subir)
+
+Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o comando sugerido; **Subir**;
+**Resolver** (stash + pull, fusionar, **elegir otra rama remota** si la anterior se borró —también poda las ramas
+remotas que ya no existen—, o **iniciar sesión / probar acceso**); actualizar o comprobar solo ese repositorio. Siempre pide confirmación.
+
+## Cuenta de git y credenciales
+
+En **Ajustes > Cuenta de git**: nombre y correo de los commits, estado del gestor de credenciales (con botón para
+activar Git Credential Manager) y **Añadir credenciales (HTTPS)** para GitHub/GitLab (usa un token personal).
+
+GitUpdater **nunca guarda contraseñas ni tokens**: se los entrega a `git credential approve`, que los deja en el
+Administrador de credenciales de Windows. Con SSH no hace falta nada: se usan tus claves.
 
 ## Datos
 
@@ -40,10 +71,14 @@ Con el botón derecho sobre un repositorio: abrir carpeta, terminal o VS Code, c
 ## Compilar
 
 ```powershell
-.\publicar.ps1                      # dist\GitUpdater.exe (win-x64, un solo archivo)
+.\publicar.ps1                          # dist\GitUpdater.exe y dist\GitUpdater-Light.exe
 dotnet run --project GitUpdater.Tests   # pruebas con repositorios git reales en una carpeta temporal
 ```
 
-- `GitUpdater.Core`: búsqueda, actualización de repositorios, ajustes e historial (sin interfaz).
+Si `GitUpdater` está abierto desde `dist`, ciérralo antes de publicar (Windows no deja sobrescribir un exe en marcha).
+
+- `GitUpdater.Core`: búsqueda, actualización, comprobación y push de repositorios, cuenta de git, instaladores, ajustes e historial (sin interfaz).
 - `GitUpdater.App`: ventana, bandeja, inicio con Windows y programación.
+- `GitUpdater.Launcher`: lanzador de la versión ligera (C# 5, se compila con el `csc.exe` que trae Windows, desde `publicar.ps1`).
+  Pruebas sin descargar nada: `GitUpdater-Light.exe --status` y `GitUpdater-Light.exe --verify <archivo>`.
 - `GitUpdater.Tests`: pruebas de extremo a extremo y capturas de las ventanas (`... GitUpdater.Tests.dll ui <carpeta>`).

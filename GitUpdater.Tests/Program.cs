@@ -15,7 +15,7 @@ if (args.Length >= 2 && args[0] == "ui")
 }
 return await Tests.RunAllAsync();
 
-static class Tests
+static partial class Tests
 {
     static int _pass, _fail;
     static string _base = "";
@@ -23,11 +23,14 @@ static class Tests
     static string _origin = "";
     static string _author = "";
 
-    static void Check(string name, bool ok, string? info = null)
+    public static void Check(string name, bool ok, string? info = null)
     {
         if (ok) _pass++; else _fail++;
         Console.WriteLine($"  [{(ok ? "OK " : "FALLO")}] {name}{(ok || info is null ? "" : "  -> " + info)}");
     }
+
+    public static string Git(string dir, params string[] args) => G(dir, args);
+    public static int Failures => _fail;
 
     // ── helpers para montar repositorios ─────────────────────────────────────────
 
@@ -108,6 +111,7 @@ static class Tests
             ScannerScenarios();
             await RunnerScenarios(git, settings);
             StorageScenarios();
+            await ExtraScenarios.RunAsync(git, _base, _origin, _author);
         }
         finally
         {
@@ -194,6 +198,7 @@ static class Tests
 
         var r = await Up("atrasado");
         Check("atrasado -> Actualizado", r.Status == RepoStatus.Updated && r.Detail.Contains("2 commit"), $"{r.Status} {r.Detail}");
+        Check("guarda qué commits ha traído el pull", r.NewCommits.Count == 2 && r.NewCommits.Any(c => c.Contains("remoto a") && c.Contains("(Test)")), string.Join(" | ", r.NewCommits));
 
         r = await Up("grupo/anidado");
         Check("repositorio anidado -> Actualizado", r.Status == RepoStatus.Updated, $"{r.Status} {r.Detail}");

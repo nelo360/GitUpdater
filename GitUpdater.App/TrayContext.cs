@@ -30,6 +30,12 @@ public sealed class TrayContext : ApplicationContext
         _c.RunStarted += (_, _) => { _runItem.Enabled = false; _icon.Text = "GitUpdater — actualizando…"; };
         _c.RunFinished += (_, r) => { _runItem.Enabled = true; OnFinished(r.Record); };
         _c.RunCancelled += (_, _) => { _runItem.Enabled = true; SetTooltip(); };
+        _c.GitMissing += (_, _) =>
+        {
+            _runItem.Enabled = true;
+            _icon.ShowBalloonTip(10000, "GitUpdater: falta git",
+                "No se encuentra git en este equipo. Abre GitUpdater para descargarlo e instalarlo.", ToolTipIcon.Warning);
+        };
         _c.Failed += (_, msg) =>
         {
             _runItem.Enabled = true;
@@ -49,9 +55,11 @@ public sealed class TrayContext : ApplicationContext
         open.Font = new Font(open.Font, FontStyle.Bold);
         open.Click += (_, _) => ShowWindow();
         _runItem.Click += async (_, _) => await _c.RunAsync("manual");
+        var checkItem = new ToolStripMenuItem("Comprobar (sin actualizar)");
+        checkItem.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         var exit = new ToolStripMenuItem("Salir");
         exit.Click += (_, _) => ExitApp();
-        menu.Items.AddRange(new ToolStripItem[] { open, _runItem, new ToolStripSeparator(), exit });
+        menu.Items.AddRange(new ToolStripItem[] { open, _runItem, checkItem, new ToolStripSeparator(), exit });
         return menu;
     }
 

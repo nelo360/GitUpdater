@@ -1,10 +1,11 @@
-using GitUpdater.Core;
+﻿using GitUpdater.Core;
 
 namespace GitUpdater.App;
 
 public sealed class SettingsForm : Form
 {
     private readonly AppSettings _s;
+    private readonly AppController _controller;
 
     private readonly ListBox _folders = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly NumericUpDown _depth = new() { Minimum = 0, Maximum = 10, Width = 60 };
@@ -12,20 +13,32 @@ public sealed class SettingsForm : Form
     private readonly TextBox _exclusions = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AcceptsReturn = true };
     private readonly TextBox _gitPath = new() { Dock = DockStyle.Fill };
     private readonly Label _gitInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 4, 0, 0) };
-
-    // Dónde está git si se encuentra solo (en el PATH o en las carpetas habituales de instalación).
-    private readonly string? _detectedGit = GitRunner.Locate(null);
+    private readonly Button _installGit = new() { Text = "Descargar e instalar git…", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 8, 0, 0) };
     private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
     private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
     private readonly ComboBox _notify = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
 
+    // Cuenta de git (se aplica al momento, no con el botón Guardar: son ajustes de git, no de GitUpdater)
+    private readonly Label _accountStatus = new() { AutoSize = true, MaximumSize = new Size(540, 0) };
+    private readonly TextBox _userName = new() { Dock = DockStyle.Fill, Enabled = false };
+    private readonly TextBox _userEmail = new() { Dock = DockStyle.Fill, Enabled = false };
+    private readonly Button _saveIdentity = new() { Text = "Guardar nombre y correo", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Label _helperInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0) };
+    private readonly Button _addCredentials = new() { Text = "Añadir credenciales (HTTPS)…", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Button _enableManager = new() { Text = "Activar Git Credential Manager", AutoSize = true, Visible = false, Padding = new Padding(8, 2, 8, 2) };
+    private readonly Label _accountResult = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 10, 0, 0) };
+
+    // Dónde está git si se encuentra solo (en el PATH o en las carpetas habituales de instalación).
+    private string? _detectedGit = GitRunner.Locate(null);
+
     public AppSettings Result => _s;
 
-    public SettingsForm(AppSettings settings)
+    public SettingsForm(AppSettings settings, AppController controller)
     {
         _s = settings;
+        _controller = controller;
 
         Text = "Ajustes de GitUpdater";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -46,6 +59,7 @@ public sealed class SettingsForm : Form
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(BuildSearchTab());
         tabs.TabPages.Add(BuildRunTab());
+        tabs.TabPages.Add(BuildAccountTab());
         tabs.TabPages.Add(BuildAdvancedTab());
         root.Controls.Add(tabs, 0, 0);
 
@@ -59,12 +73,18 @@ public sealed class SettingsForm : Form
 
         Controls.Add(root);
 
-        Load += (_, _) => ToForm();
+        Load += async (_, _) =>
+        {
+            ToForm();
+            await LoadAccountAsync();
+        };
         FormClosing += (_, e) =>
         {
             if (DialogResult == DialogResult.OK && !FromForm()) e.Cancel = true;
         };
     }
+
+    // ── Pestañas ─────────────────────────────────────────────────────────────────
 
     private TabPage BuildSearchTab()
     {
@@ -147,6 +167,49 @@ public sealed class SettingsForm : Form
         return page;
     }
 
+    private TabPage BuildAccountTab()
+    {
+        var page = new TabPage("Cuenta de git") { Padding = new Padding(10) };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        page.Controls.Add(flow);
+
+        flow.Controls.Add(Hint("Estos cambios se aplican al momento (son ajustes de git, no de GitUpdater)."));
+        flow.Controls.Add(_accountStatus);
+
+        var identity = new GroupBox { Text = "Tu identidad en git (se usa al hacer commits)", Width = 530, Height = 150, Margin = new Padding(0, 12, 0, 0) };
+        var it = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 2, RowCount = 3 };
+        it.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        it.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        it.Controls.Add(new Label { Text = "Nombre:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) }, 0, 0);
+        it.Controls.Add(_userName, 1, 0);
+        it.Controls.Add(new Label { Text = "Correo:", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) }, 0, 1);
+        it.Controls.Add(_userEmail, 1, 1);
+        it.Controls.Add(_saveIdentity, 1, 2);
+        identity.Controls.Add(it);
+        flow.Controls.Add(identity);
+
+        var creds = new GroupBox { Text = "Credenciales para subir y bajar de GitHub, GitLab…", Width = 530, Height = 180, Margin = new Padding(0, 12, 0, 0) };
+        var ct = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(8) };
+        ct.Controls.Add(_helperInfo);
+        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0) };
+        row.Controls.AddRange(new Control[] { _addCredentials, _enableManager });
+        ct.Controls.Add(row);
+        ct.Controls.Add(new Label
+        {
+            Text = "GitUpdater nunca guarda contraseñas ni tokens: se los entrega a git, que los guarda en el Administrador de credenciales de Windows. " +
+                   "Con SSH no hace falta nada: se usan tus claves.",
+            AutoSize = true, MaximumSize = new Size(520, 0), Margin = new Padding(0, 10, 0, 0), ForeColor = SystemColors.GrayText,
+        });
+        creds.Controls.Add(ct);
+        flow.Controls.Add(creds);
+        flow.Controls.Add(_accountResult);
+
+        _saveIdentity.Click += async (_, _) => await SaveIdentityAsync();
+        _addCredentials.Click += async (_, _) => await AddCredentialsAsync();
+        _enableManager.Click += async (_, _) => await EnableManagerAsync();
+        return page;
+    }
+
     private TabPage BuildAdvancedTab()
     {
         var page = new TabPage("Avanzado") { Padding = new Padding(10) };
@@ -166,36 +229,19 @@ public sealed class SettingsForm : Form
         t.SetColumnSpan(_gitInfo, 2);
         _gitPath.TextChanged += (_, _) => UpdateGitInfo();
 
+        _installGit.Click += async (_, _) => await InstallGitAsync();
+        t.Controls.Add(_installGit, 0, 3);
+        t.SetColumnSpan(_installGit, 2);
+
         var th = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0), WrapContents = false };
         th.Controls.Add(new Label { Text = "Avisar si hay al menos", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         th.Controls.Add(_threshold);
         th.Controls.Add(new Label { Text = "archivos con cambios sin guardar", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
-        t.Controls.Add(th, 0, 3);
+        t.Controls.Add(th, 0, 4);
         t.SetColumnSpan(th, 2);
 
-        for (var i = 0; i < 4; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var i = 0; i < 5; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         return page;
-    }
-
-    private bool IsDetected(string path) =>
-        _detectedGit is not null && string.Equals(path.Trim(), _detectedGit, StringComparison.OrdinalIgnoreCase);
-
-    private void UpdateGitInfo()
-    {
-        var text = _gitPath.Text.Trim();
-        if (text.Length == 0)
-            _gitInfo.Text = _detectedGit is null
-                ? "No se ha encontrado git. Instálalo (https://git-scm.com) o indica aquí su ruta."
-                : "Automática: se usará el git que se encuentre en el equipo.";
-        else if (IsDetected(text))
-            _gitInfo.Text = "Detectada automáticamente. Si git cambia de sitio, se volverá a buscar sola.";
-        else if (!File.Exists(text))
-            _gitInfo.Text = "Esa ruta no existe.";
-        else
-            _gitInfo.Text = "Ruta indicada por ti.";
-        _gitInfo.ForeColor = _detectedGit is null && text.Length == 0 || text.Length > 0 && !File.Exists(text)
-            ? Color.Firebrick
-            : SystemColors.GrayText;
     }
 
     private static TableLayoutPanel NewTable(TabPage page)
@@ -209,6 +255,129 @@ public sealed class SettingsForm : Form
 
     private static Label Hint(string text) => new() { Text = text, AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 0, 0, 4) };
     private static Control Gap() => new Panel { Height = 8, Width = 1 };
+
+    // ── Ruta de git ──────────────────────────────────────────────────────────────
+
+    private bool IsDetected(string path) =>
+        _detectedGit is not null && string.Equals(path.Trim(), _detectedGit, StringComparison.OrdinalIgnoreCase);
+
+    private void UpdateGitInfo()
+    {
+        var text = _gitPath.Text.Trim();
+        if (text.Length == 0)
+            _gitInfo.Text = _detectedGit is null
+                ? "No se ha encontrado git. Instálalo con el botón de abajo o indica aquí su ruta."
+                : "Automática: se usará el git que se encuentre en el equipo.";
+        else if (IsDetected(text))
+            _gitInfo.Text = "Detectada automáticamente. Si git cambia de sitio, se volverá a buscar sola.";
+        else if (!File.Exists(text))
+            _gitInfo.Text = "Esa ruta no existe.";
+        else
+            _gitInfo.Text = "Ruta indicada por ti.";
+        _gitInfo.ForeColor = _detectedGit is null && text.Length == 0 || text.Length > 0 && !File.Exists(text)
+            ? Color.Firebrick
+            : SystemColors.GrayText;
+        _installGit.Visible = _detectedGit is null;
+    }
+
+    private async Task InstallGitAsync()
+    {
+        if (!await GitSetup.OfferInstallAsync(this, _controller)) return;
+        _detectedGit = GitRunner.Locate(null);
+        if (_gitPath.Text.Trim().Length == 0) _gitPath.Text = _detectedGit ?? "";
+        UpdateGitInfo();
+        await LoadAccountAsync();
+    }
+
+    // ── Cuenta de git ────────────────────────────────────────────────────────────
+
+    private async Task LoadAccountAsync()
+    {
+        var account = _controller.Account;
+        if (account is null)
+        {
+            _accountStatus.Text = "No se ha encontrado git. Instálalo desde la pestaña Avanzado.";
+            _accountStatus.ForeColor = Color.Firebrick;
+            _helperInfo.Text = "";
+            SetAccountEnabled(false);
+            return;
+        }
+
+        try
+        {
+            var version = await account.VersionAsync();
+            var name = await account.GetGlobalAsync("user.name");
+            var email = await account.GetGlobalAsync("user.email");
+            var helper = await account.CredentialHelperAsync();
+            if (IsDisposed) return;
+
+            _accountStatus.Text = $"git {version}  ·  {_controller.Git!.Executable}";
+            _accountStatus.ForeColor = SystemColors.ControlText;
+            _userName.Text = name;
+            _userEmail.Text = email;
+            ShowHelper(helper);
+            SetAccountEnabled(true);
+        }
+        catch (Exception ex) when (!IsDisposed)
+        {
+            _accountStatus.Text = "No se pudo leer la configuración de git: " + ex.Message;
+            _accountStatus.ForeColor = Color.Firebrick;
+        }
+    }
+
+    private void ShowHelper(string helper)
+    {
+        if (helper.Length == 0)
+        {
+            _helperInfo.Text = "git no tiene ningún gestor de credenciales configurado, así que no puede recordar contraseñas ni tokens.";
+            _helperInfo.ForeColor = Color.Firebrick;
+        }
+        else
+        {
+            _helperInfo.Text = $"Gestor de credenciales de git: {helper}" + (helper == "manager" ? " (Git Credential Manager)" : "");
+            _helperInfo.ForeColor = SystemColors.ControlText;
+        }
+        _enableManager.Visible = helper.Length == 0;
+        _addCredentials.Enabled = helper.Length > 0;
+    }
+
+    private void SetAccountEnabled(bool on)
+    {
+        _userName.Enabled = _userEmail.Enabled = _saveIdentity.Enabled = on;
+        _addCredentials.Enabled = on && !_enableManager.Visible;
+    }
+
+    private void Report(ActionOutcome outcome, string? okText = null)
+    {
+        _accountResult.Text = outcome.Ok ? okText ?? outcome.Message : outcome.Message;
+        _accountResult.ForeColor = outcome.Ok ? Color.SeaGreen : Color.Firebrick;
+    }
+
+    private async Task SaveIdentityAsync()
+    {
+        if (_controller.Account is not { } account) return;
+        var a = await account.SetGlobalAsync("user.name", _userName.Text.Trim());
+        var b = await account.SetGlobalAsync("user.email", _userEmail.Text.Trim());
+        Report(a.Ok && b.Ok ? new ActionOutcome(true, "") : new ActionOutcome(false, a.Message + " " + b.Message), "Nombre y correo guardados en la configuración global de git.");
+    }
+
+    private async Task EnableManagerAsync()
+    {
+        if (_controller.Account is not { } account) return;
+        var r = await account.EnableCredentialManagerAsync();
+        Report(r, "Git Credential Manager activado.");
+        if (r.Ok) ShowHelper(await account.CredentialHelperAsync());
+    }
+
+    private async Task AddCredentialsAsync()
+    {
+        if (_controller.Account is not { } account) return;
+        using var dlg = new CredentialsDialog();
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        Report(await account.StoreCredentialAsync(dlg.Host, dlg.User, dlg.Secret));
+    }
+
+    // ── Datos del formulario ─────────────────────────────────────────────────────
 
     private void ToForm()
     {
