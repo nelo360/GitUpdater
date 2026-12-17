@@ -61,8 +61,19 @@ public sealed class AppController
 
     private RepoUpdater? Updater() => Git is { } g ? new RepoUpdater(g, Settings) : null;
 
+    /// <summary>Recuerda si la consola está desplegada y si enseña el detalle (sin tocar el resto de ajustes).</summary>
+    public void SaveConsolePrefs(bool visible, bool detail)
+    {
+        if (Settings.ConsoleVisible == visible && Settings.ConsoleDetail == detail) return;
+        Settings.ConsoleVisible = visible;
+        Settings.ConsoleDetail = detail;
+        SettingsStore.Save(Settings);
+    }
+
     public void ApplySettings(AppSettings settings)
     {
+        settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
+        settings.ConsoleDetail = Settings.ConsoleDetail;
         settings.Normalize();
         SettingsStore.Save(settings);
         Settings = settings;
@@ -126,43 +137,43 @@ public sealed class AppController
     // ── Acciones sobre un repositorio ────────────────────────────────────────────
 
     /// <summary>Hace pull de un solo repositorio y refresca su fila.</summary>
-    public async Task<RepoResult?> RecheckAsync(string path)
+    public async Task<RepoResult?> RecheckAsync(string path, CancellationToken ct = default)
     {
         var u = Updater();
         if (u is null) return null;
-        var fresh = await u.UpdateAsync(path);
+        var fresh = await u.UpdateAsync(path, ct);
         Replace(fresh);
         return fresh;
     }
 
     /// <summary>Consulta el servidor (sin hacer pull) para un solo repositorio y refresca su fila.</summary>
-    public async Task<RepoResult?> CheckRepoAsync(string path)
+    public async Task<RepoResult?> CheckRepoAsync(string path, CancellationToken ct = default)
     {
         var u = Updater();
         if (u is null) return null;
-        var fresh = await u.CheckAsync(path);
+        var fresh = await u.CheckAsync(path, ct);
         Replace(fresh);
         return fresh;
     }
 
-    public async Task<ActionOutcome> StashAndPullAsync(string path)
+    public async Task<ActionOutcome> StashAndPullAsync(string path, CancellationToken ct = default)
     {
         var git = Git;
         var u = Updater();
         if (git is null || u is null) return new(false, "No se encuentra git.");
         var before = await HeadAsync(git, path);
-        var outcome = await u.StashAndPullAsync(path);
+        var outcome = await u.StashAndPullAsync(path, ct);
         await AfterPullActionAsync(git, path, before, outcome);
         return outcome;
     }
 
-    public async Task<ActionOutcome> MergeAsync(string path)
+    public async Task<ActionOutcome> MergeAsync(string path, CancellationToken ct = default)
     {
         var git = Git;
         var u = Updater();
         if (git is null || u is null) return new(false, "No se encuentra git.");
         var before = await HeadAsync(git, path);
-        var outcome = await u.MergeAsync(path);
+        var outcome = await u.MergeAsync(path, ct);
         await AfterPullActionAsync(git, path, before, outcome);
         return outcome;
     }
@@ -171,24 +182,24 @@ public sealed class AppController
         Updater() is { } u ? await u.UnpushedCommitsAsync(path) : new List<string>();
 
     /// <summary>Sube la rama actual (push normal, nunca forzado) y refresca la fila con una comprobación.</summary>
-    public async Task<ActionOutcome> PushAsync(string path)
+    public async Task<ActionOutcome> PushAsync(string path, CancellationToken ct = default)
     {
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
-        var outcome = await u.PushAsync(path);
+        var outcome = await u.PushAsync(path, ct);
         await CheckRepoAsync(path);
         return outcome;
     }
 
-    public async Task<(ActionOutcome Outcome, List<string> Branches)> PruneAndListBranchesAsync(string path) =>
-        Updater() is { } u ? await u.PruneAndListRemoteBranchesAsync(path) : (new ActionOutcome(false, "No se encuentra git."), new List<string>());
+    public async Task<(ActionOutcome Outcome, List<string> Branches)> PruneAndListBranchesAsync(string path, CancellationToken ct = default) =>
+        Updater() is { } u ? await u.PruneAndListRemoteBranchesAsync(path, ct) : (new ActionOutcome(false, "No se encuentra git."), new List<string>());
 
     /// <summary>Cambia la rama remota que sigue la rama actual (o, con null, deja de seguir ninguna) y refresca la fila.</summary>
-    public async Task<ActionOutcome> SetUpstreamAsync(string path, string? remoteBranch)
+    public async Task<ActionOutcome> SetUpstreamAsync(string path, string? remoteBranch, CancellationToken ct = default)
     {
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
-        var outcome = remoteBranch is null ? await u.UnsetUpstreamAsync(path) : await u.SetUpstreamAsync(path, remoteBranch);
+        var outcome = remoteBranch is null ? await u.UnsetUpstreamAsync(path, ct) : await u.SetUpstreamAsync(path, remoteBranch, ct);
         await CheckRepoAsync(path);
         return outcome;
     }
@@ -200,17 +211,22 @@ public sealed class AppController
     /// La fila del repositorio nuevo aparece en la lista aunque esté fuera de las carpetas de búsqueda.
     /// </summary>
     public async Task<ActionOutcome> CreateRepoAsync(string folder, string branch, bool firstCommit, string message, bool readme,
-        string remoteUrl, bool pushFirst)
+        string remoteUrl, bool pushFirst, CancellationToken ct = default)
     {
         if (Git is not { } git) return new(false, "No se encuentra git.");
         var setup = new RepoSetup(git);
-        var outcome = await setup.InitAsync(folder, branch, firstCommit, message, readme);
-        if (!outcome.Ok) return outcome;
-
+        var outcome = await setup.InitAsync(folder, branch, firstCommit, message, readme, ct);
         folder = folder.Trim();
+        if (!outcome.Ok)
+        {
+            // Si el repositorio llegó a crearse (falló solo el commit), se refresca su fila igualmente.
+            if (Directory.Exists(Path.Combine(folder, ".git"))) await CheckRepoAsync(folder);
+            return outcome;
+        }
+
         if (remoteUrl.Trim().Length > 0)
         {
-            var remote = await setup.SetRemoteAsync(folder, "origin", remoteUrl, fetch: true, pushFirst);
+            var remote = await setup.SetRemoteAsync(folder, "origin", remoteUrl, fetch: true, pushFirst, ct);
             outcome = new(outcome.Ok && remote.Ok, outcome.Message + "\n" + remote.Message);
         }
         await CheckRepoAsync(folder);
@@ -220,10 +236,10 @@ public sealed class AppController
     public async Task<List<string>> ChangesAsync(string path) =>
         Git is { } g ? await new RepoSetup(g).ChangesAsync(path) : new List<string>();
 
-    public async Task<ActionOutcome> CommitAsync(string path, string message, bool stageAll)
+    public async Task<ActionOutcome> CommitAsync(string path, string message, bool stageAll, CancellationToken ct = default)
     {
         if (Git is not { } git) return new(false, "No se encuentra git.");
-        var outcome = await new RepoSetup(git).CommitAsync(path, message, stageAll);
+        var outcome = await new RepoSetup(git).CommitAsync(path, message, stageAll, ct);
         await CheckRepoAsync(path);
         return outcome;
     }
@@ -231,10 +247,10 @@ public sealed class AppController
     public async Task<(string Name, string Url)?> GetRemoteAsync(string path) =>
         Git is { } g ? await new RepoSetup(g).GetRemoteAsync(path) : null;
 
-    public async Task<ActionOutcome> SetRemoteAsync(string path, string name, string url, bool fetch, bool pushFirst)
+    public async Task<ActionOutcome> SetRemoteAsync(string path, string name, string url, bool fetch, bool pushFirst, CancellationToken ct = default)
     {
         if (Git is not { } git) return new(false, "No se encuentra git.");
-        var outcome = await new RepoSetup(git).SetRemoteAsync(path, name, url, fetch, pushFirst);
+        var outcome = await new RepoSetup(git).SetRemoteAsync(path, name, url, fetch, pushFirst, ct);
         await CheckRepoAsync(path);
         return outcome;
     }
@@ -242,11 +258,11 @@ public sealed class AppController
     public async Task<string?> WebUrlAsync(string path) => Updater() is { } u ? await u.WebUrlAsync(path) : null;
 
     /// <summary>Permite iniciar sesión en el servidor del repositorio y refresca la fila.</summary>
-    public async Task<ActionOutcome> LoginAsync(string path)
+    public async Task<ActionOutcome> LoginAsync(string path, CancellationToken ct = default)
     {
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
-        var outcome = await u.LoginAsync(path);
+        var outcome = await u.LoginAsync(path, ct);
         if (outcome.Ok) await CheckRepoAsync(path);
         return outcome;
     }

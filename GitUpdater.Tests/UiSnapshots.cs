@@ -59,6 +59,25 @@ static class UiSnapshots
             Show(main);
             Save(main, Path.Combine(outDir, "1-repositorios.png"));
 
+            // Consola desplegada con actividad de ejemplo
+            ActivityLog.Info("ejecución", "Actualizando repositorios (manual)…");
+            ActivityLog.Write(LogLevel.Command, "nbar", "$ git fetch --prune origin");
+            ActivityLog.Write(LogLevel.Output, "nbar", "From https://github.com/nelo/nbar");
+            ActivityLog.Write(LogLevel.Success, "nbar", "✓ listo (1,2 s)");
+            ActivityLog.Write(LogLevel.Success, "nbar", "Actualizado — 25 commit(s) nuevos en 'main'.");
+            ActivityLog.Write(LogLevel.Command, "zeus", "$ git pull --no-rebase --ff-only --no-autostash");
+            ActivityLog.Write(LogLevel.Error, "zeus", "✗ código 1 (0,4 s)");
+            ActivityLog.Write(LogLevel.Warning, "laser", "⚠ 30 archivos con cambios sin guardar");
+            ActivityLog.Write(LogLevel.Detail, "web", "$ git rev-parse HEAD");
+            ActivityLog.Success("ejecución", "✓ Terminado en 14 s: 10 repositorios, 1 actualizados, 3 al día, 4 con problemas.");
+            Find<CheckBox>(main, c => c.Text == "Consola")!.Checked = true;
+            Pump();
+            Find<ConsolePanel>(main)!.FlushNow();
+            Pump();
+            Save(main, Path.Combine(outDir, "1b-consola.png"));
+            Find<CheckBox>(main, c => c.Text == "Consola")!.Checked = false;
+            Pump();
+
             var tabs = Find<TabControl>(main)!;
             tabs.SelectedIndex = 1;
             Pump();
@@ -130,6 +149,16 @@ static class UiSnapshots
         f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
         bmp.Save(path, ImageFormat.Png);
         Console.WriteLine("Guardado " + path);
+    }
+
+    static T? Find<T>(Control parent, Func<T, bool> match) where T : Control
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c is T t && match(t)) return t;
+            if (Find(c, match) is { } inner) return inner;
+        }
+        return null;
     }
 
     static T? Find<T>(Control parent) where T : Control

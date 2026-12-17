@@ -65,6 +65,19 @@ Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o
 **Resolver** (stash + pull, fusionar, **elegir otra rama remota** si la anterior se borró —también poda las ramas
 remotas que ya no existen—, o **iniciar sesión / probar acceso**); actualizar o comprobar solo ese repositorio. Siempre pide confirmación.
 
+## Consola de actividad
+
+El botón **Consola** (o `Ctrl+Ñ`) despliega abajo un registro en vivo de todo lo que hace la aplicación: cada comando de git
+con su salida y su resultado (`✓ listo (1,2 s)` / `✗ código 1`), las descargas con su avance y verificación, y el resultado de
+cada repositorio. Las consultas internas (rev-parse, status…) se ocultan salvo que marques **Detalle**. Se puede filtrar a
+avisos y errores, copiar, limpiar y abrir la carpeta de registros.
+
+Mientras una acción trabaja se ve una barra de progreso con el paso actual y el botón **Cancelar** la detiene. El éxito queda
+en la línea de estado y en la consola; un fallo abre un cuadro.
+
+Lo mismo se guarda en `%AppData%\GitUpdater\logs` (un `.log` por día, se borran a los 14 días), también cuando la aplicación
+trabaja en la bandeja. Contraseñas, tokens y credenciales de las direcciones se ocultan siempre, y la salida de `git credential` no se registra.
+
 ## Cuenta de git y credenciales
 
 En **Ajustes > Cuenta de git**: nombre y correo de los commits, estado del gestor de credenciales (con botón para

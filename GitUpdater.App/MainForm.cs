@@ -14,6 +14,9 @@ public sealed class MainForm : Form
     private readonly Button _check = new() { Text = "Comprobar", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _pushAll = new() { Text = "Subir pendientes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _newRepo = new() { Text = "Nuevo repositorio…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly CheckBox _consoleToggle = new() { Text = "Consola", Appearance = Appearance.Button, AutoSize = false, Size = new Size(84, 28), TextAlign = ContentAlignment.MiddleCenter };
+    private readonly ConsolePanel _console = new() { Dock = DockStyle.Bottom, Height = 220 };
+    private readonly Splitter _consoleSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 120, MinSize = 80 };
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
@@ -65,7 +68,7 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _cancel, _settings, _onlyAttention });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _cancel, _settings, _consoleToggle, _onlyAttention });
 
         var repos = new TabPage("Repositorios");
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
@@ -88,7 +91,13 @@ public sealed class MainForm : Form
         var bottom = new Panel { Dock = DockStyle.Bottom, Height = 26 };
         bottom.Controls.Add(_status);
 
+        _console.Visible = _consoleSplitter.Visible = _consoleToggle.Checked = _c.Settings.ConsoleVisible;
+        _console.ShowDetail = _c.Settings.ConsoleDetail;
+
+        // El orden importa: lo último que se añade se acopla más afuera. La consola queda entre las pestañas y la línea de estado.
         Controls.Add(_tabs);
+        Controls.Add(_consoleSplitter);
+        Controls.Add(_console);
         Controls.Add(bottom);
         Controls.Add(_bar);
         Controls.Add(top);
@@ -169,9 +178,17 @@ public sealed class MainForm : Form
         resolve.DropDownItems.AddRange(new ToolStripItem[] { _miStash, _miMerge, _miBranch, _miLogin });
 
         var update = Single(new ToolStripMenuItem("Actualizar solo este repositorio"));
-        update.Click += async (_, _) => await WithSelectedAsync(async r => { await _c.RecheckAsync(r.Path); });
+        update.Click += async (_, _) => await WithSelectedAsync(r => RunActionAsync($"Actualizar {Shell.Shorten(r.Path)}", async ct =>
+        {
+            var fresh = await _c.RecheckAsync(r.Path, ct);
+            return new ActionOutcome(fresh is not null && !fresh.Status.IsProblem(), fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
+        }));
         var check = Single(new ToolStripMenuItem("Comprobar solo este repositorio"));
-        check.Click += async (_, _) => await WithSelectedAsync(async r => { await _c.CheckRepoAsync(r.Path); });
+        check.Click += async (_, _) => await WithSelectedAsync(r => RunActionAsync($"Comprobar {Shell.Shorten(r.Path)}", async ct =>
+        {
+            var fresh = await _c.CheckRepoAsync(r.Path, ct);
+            return new ActionOutcome(fresh is not null && !fresh.Status.IsProblem(), fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
+        }));
         var exclude = Single(new ToolStripMenuItem("Excluir este repositorio…"));
         exclude.Click += (_, _) => WithSelected(ExcludeRepo);
 
@@ -219,7 +236,10 @@ public sealed class MainForm : Form
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _newRepo.Click += async (_, _) => await NewRepoAsync();
-        _cancel.Click += (_, _) => _c.Cancel();
+        _consoleToggle.CheckedChanged += (_, _) => SetConsoleVisible(_consoleToggle.Checked);
+        _console.HideRequested += (_, _) => _consoleToggle.Checked = false;
+        _console.DetailChanged += (_, _) => _c.SaveConsolePrefs(_consoleToggle.Checked, _console.ShowDetail);
+        _cancel.Click += (_, _) => { _c.Cancel(); _actionCts?.Cancel(); };
         _settings.Click += (_, _) => OpenSettings();
         _onlyAttention.CheckedChanged += (_, _) => ReloadGrid();
 
@@ -267,6 +287,19 @@ public sealed class MainForm : Form
     }
 
     // ── Estado y datos ───────────────────────────────────────────────────────────
+
+    private void SetConsoleVisible(bool visible)
+    {
+        _console.Visible = _consoleSplitter.Visible = visible;
+        _c.SaveConsolePrefs(visible, _console.ShowDetail);
+    }
+
+    // Ctrl+Ñ (o Ctrl+` en teclado inglés) muestra u oculta la consola.
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData == (Keys.Control | Keys.Oem3)) { _consoleToggle.Checked = !_consoleToggle.Checked; return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
 
     private void SetRunningState(bool running)
     {
@@ -431,7 +464,7 @@ public sealed class MainForm : Form
             (r.Detail.Length > 0 ? "Motivo del bloqueo:\n" + r.Detail + "\n\n" : "") + "¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync(() => _c.StashAndPullAsync(r.Path));
+        await RunActionAsync($"Guardar cambios, pull y devolverlos ({Shell.Shorten(r.Path)})", ct => _c.StashAndPullAsync(r.Path, ct));
     }
 
     private async Task MergeAsync(RepoResult r)
@@ -441,15 +474,16 @@ public sealed class MainForm : Form
             "Se creará un commit de fusión. Antes se ha comprobado que no hay conflictos.\n\n¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync(() => _c.MergeAsync(r.Path));
+        await RunActionAsync($"Fusionar con el remoto ({Shell.Shorten(r.Path)})", ct => _c.MergeAsync(r.Path, ct));
     }
 
     private async Task ChooseBranchAsync(RepoResult r)
     {
-        UseWaitCursor = true;
+        var ctBranches = BeginBusy("Consultando las ramas del servidor");
         (ActionOutcome Outcome, List<string> Branches) prune;
-        try { prune = await _c.PruneAndListBranchesAsync(r.Path); }
-        finally { UseWaitCursor = false; }
+        try { prune = await _c.PruneAndListBranchesAsync(r.Path, ctBranches); }
+        catch (OperationCanceledException) { _status.Text = "Consulta cancelada."; return; }
+        finally { EndBusy(); }
         if (!prune.Outcome.Ok)
         {
             MessageBox.Show(this, "No se pudo consultar el servidor:\n" + prune.Outcome.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -459,7 +493,7 @@ public sealed class MainForm : Form
         using var dlg = new BranchDialog(r.Path, r.Branch, prune.Branches);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         var chosen = dlg.Unset ? null : dlg.Chosen;
-        await RunActionAsync(() => _c.SetUpstreamAsync(r.Path, chosen));
+        await RunActionAsync($"Cambiar la rama remota ({Shell.Shorten(r.Path)})", ct => _c.SetUpstreamAsync(r.Path, chosen, ct));
     }
 
     private async Task LoginAsync(RepoResult r)
@@ -470,7 +504,7 @@ public sealed class MainForm : Form
             "Al terminar quedarán guardadas y las actualizaciones automáticas funcionarán sin preguntar.\n\n¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync(() => _c.LoginAsync(r.Path));
+        await RunActionAsync($"Probar el acceso ({Shell.Shorten(r.Path)})", ct => _c.LoginAsync(r.Path, ct));
     }
 
     /// <summary>Sube los repositorios que el usuario elija entre los que tienen commits pendientes.</summary>
@@ -484,9 +518,9 @@ public sealed class MainForm : Form
         }
 
         PushItem[] items;
-        UseWaitCursor = true;
+        BeginBusy("Leyendo los commits pendientes");
         try { items = await Task.WhenAll(pushable.Select(async r => new PushItem(r, await _c.UnpushedAsync(r.Path)))); }
-        finally { UseWaitCursor = false; }
+        finally { EndBusy(); }
 
         using var dlg = new PushDialog(items);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -494,29 +528,39 @@ public sealed class MainForm : Form
         var chosen = dlg.Selected;
         var done = new List<string>();
         var failed = new List<string>();
-        SetRunningState(true);
-        _cancel.Enabled = false;
+        var cancelled = false;
+        var ct = BeginBusy($"Subiendo {chosen.Count} repositorio(s)");
         try
         {
             for (var i = 0; i < chosen.Count; i++)
             {
+                ct.ThrowIfCancellationRequested();
+                var name = Path.GetFileName(chosen[i].Path.TrimEnd('\\', '/'));
                 _status.Text = $"Subiendo {i + 1} de {chosen.Count}… {Shell.Shorten(chosen[i].Path)}";
-                var outcome = await _c.PushAsync(chosen[i].Path);
+                var outcome = await _c.PushAsync(chosen[i].Path, ct);
+                if (outcome.Ok) ActivityLog.Success(name, "✓ " + outcome.Message);
+                else ActivityLog.Error(name, "✗ " + outcome.Message);
                 (outcome.Ok ? done : failed).Add(outcome.Ok
                     ? Shell.Shorten(chosen[i].Path)
                     : $"{Shell.Shorten(chosen[i].Path)}\n    {outcome.Message.Replace("\n", "\n    ")}");
             }
         }
-        finally
+        catch (OperationCanceledException) { cancelled = true; }
+        finally { EndBusy(); }
+
+        if (failed.Count == 0)
         {
-            SetRunningState(false);
-            UpdateStatusText();
+            var msg = cancelled ? $"Subida cancelada: {done.Count} subidos antes de parar." : $"✓ Subidos {done.Count} repositorio(s).";
+            _status.Text = msg;
+            if (cancelled) ActivityLog.Warning("acción", "⊘ " + msg); else ActivityLog.Success("acción", msg);
+            return;
         }
 
         var text = $"Subidos correctamente: {done.Count}";
         if (done.Count > 0) text += "\n  " + string.Join("\n  ", done);
-        if (failed.Count > 0) text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
-        MessageBox.Show(this, text, Text, MessageBoxButtons.OK, failed.Count == 0 ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
+        _status.Text = $"Subida terminada con {failed.Count} fallo(s).";
+        MessageBox.Show(this, text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private async Task NewRepoAsync()
@@ -528,7 +572,8 @@ public sealed class MainForm : Form
         var parent = _c.Settings.Folders.FirstOrDefault(Directory.Exists) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
         using var dlg = new NewRepoDialog(parent + Path.DirectorySeparatorChar);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        await RunActionAsync(() => _c.CreateRepoAsync(dlg.Folder, dlg.Branch, dlg.FirstCommit, dlg.Message, dlg.AddReadme, dlg.RemoteUrl, dlg.PushFirst));
+        await RunActionAsync($"Crear el repositorio {Shell.Shorten(dlg.Folder)}", ct =>
+            _c.CreateRepoAsync(dlg.Folder, dlg.Branch, dlg.FirstCommit, dlg.Message, dlg.AddReadme, dlg.RemoteUrl, dlg.PushFirst, ct));
     }
 
     private async Task CommitAsync(RepoResult r)
@@ -536,7 +581,7 @@ public sealed class MainForm : Form
         var changes = await _c.ChangesAsync(r.Path);
         using var dlg = new CommitDialog(r.Path, changes);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        await RunActionAsync(() => _c.CommitAsync(r.Path, dlg.Message, dlg.StageAll));
+        await RunActionAsync($"Hacer commit ({Shell.Shorten(r.Path)})", ct => _c.CommitAsync(r.Path, dlg.Message, dlg.StageAll, ct));
     }
 
     private async Task AssignRemoteAsync(RepoResult r)
@@ -544,17 +589,68 @@ public sealed class MainForm : Form
         var current = await _c.GetRemoteAsync(r.Path);
         using var dlg = new RemoteDialog(r.Path, r.Branch, current);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        await RunActionAsync(() => _c.SetRemoteAsync(r.Path, dlg.RemoteName, dlg.Url, dlg.Fetch, dlg.PushFirst));
+        await RunActionAsync($"Asignar el remoto '{dlg.RemoteName}' ({Shell.Shorten(r.Path)})", ct =>
+            _c.SetRemoteAsync(r.Path, dlg.RemoteName, dlg.Url, dlg.Fetch, dlg.PushFirst, ct));
     }
 
-    private async Task RunActionAsync(Func<Task<ActionOutcome>> action)
+    private CancellationTokenSource? _actionCts;
+
+    /// <summary>Marca la ventana como ocupada: barra de progreso, texto del paso actual y botón Cancelar.</summary>
+    private CancellationToken BeginBusy(string title)
     {
-        UseWaitCursor = true;
-        _run.Enabled = false;
+        _actionCts = new CancellationTokenSource();
+        _bar.Style = ProgressBarStyle.Marquee;
+        _bar.MarqueeAnimationSpeed = 30;
+        _bar.Visible = true;
+        _status.Text = title + "…";
+        SetRunningState(true);
+        ActivityLog.Info("acción", title + "…");
+        return _actionCts.Token;
+    }
+
+    private void EndBusy()
+    {
+        _actionCts?.Dispose();
+        _actionCts = null;
+        _bar.Style = ProgressBarStyle.Continuous;
+        _bar.Visible = false;
+        SetRunningState(false);
+    }
+
+    /// <summary>
+    /// Ejecuta una acción mostrando su progreso. El éxito queda en la línea de estado y en la consola;
+    /// un error abre un cuadro, porque es lo que no se puede pasar por alto.
+    /// </summary>
+    private async Task RunActionAsync(string title, Func<CancellationToken, Task<ActionOutcome>> work)
+    {
+        var ct = BeginBusy(title);
         ActionOutcome outcome;
-        try { outcome = await action(); }
-        finally { UseWaitCursor = false; _run.Enabled = !_c.IsRunning; }
-        MessageBox.Show(this, outcome.Message, Text, MessageBoxButtons.OK, outcome.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        var cancelled = false;
+        try { outcome = await work(ct); }
+        catch (OperationCanceledException) { cancelled = true; outcome = new(false, "Cancelado."); }
+        catch (Exception ex) { outcome = new(false, ex.Message); }
+        finally { EndBusy(); }
+
+        if (cancelled)
+        {
+            ActivityLog.Warning("acción", $"⊘ {title}: cancelado");
+            _status.Text = $"{title}: cancelado.";
+            return;
+        }
+
+        var first = outcome.Message.Split('\n')[0].Trim();
+        if (outcome.Ok)
+        {
+            ActivityLog.Success("acción", $"✓ {title}");
+            ActivityLog.Info("acción", outcome.Message);
+            _status.Text = $"✓ {title}" + (first.Length > 0 ? ". " + first : "");
+            return;
+        }
+
+        ActivityLog.Error("acción", $"✗ {title}");
+        ActivityLog.Warning("acción", outcome.Message);
+        _status.Text = $"✗ {title}: ha fallado.";
+        MessageBox.Show(this, outcome.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void ExcludeRepo(RepoResult r)

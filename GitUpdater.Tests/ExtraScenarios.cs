@@ -38,6 +38,7 @@ static class ExtraScenarios
     public static async Task RunAsync(GitRunner git, string baseDir, string origin, string author)
     {
         (_base, _origin, _author) = (baseDir, origin, author);
+        ActivityLog.Written += Capture;
         _zona = Path.Combine(_base, "zona-extra");
         Directory.CreateDirectory(_zona);
         var settings = new AppSettings { Folders = new List<string> { _zona } };
@@ -52,6 +53,57 @@ static class ExtraScenarios
         InstallerScenarios();
         await RunnerCheckScenario(git, settings);
         await SetupScenarios(git, u);
+        await LogScenarios(git);
+
+        ActivityLog.Written -= Capture;
+        Check("el registro nunca contiene el token de prueba de las credenciales",
+            !_captured.Any(e => e.Text.Contains("token-falso-123")), string.Join(" | ", _captured.Where(e => e.Text.Contains("token-falso-123")).Select(e => e.Text)));
+    }
+
+    // ── Registro de actividad ────────────────────────────────────────────────────
+
+    static readonly List<LogEntry> _captured = new();
+    static void Capture(LogEntry e) { lock (_captured) _captured.Add(e); }
+
+    static async Task LogScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nRegistro de actividad");
+        Check("oculta usuario y contraseña de las direcciones", ActivityLog.Redact("clone https://usuario:clave@github.com/a/b.git") == "clone https://***@github.com/a/b.git");
+        Check("oculta tokens conocidos", !ActivityLog.Redact("x ghp_abcdefghijklmnopqrstuvwxyz0123456789 y").Contains("ghp_abc") && !ActivityLog.Redact("glpat-abcdefghijklmnopqrstuv").Contains("abcdefgh"));
+        Check("no toca texto normal ni direcciones sin credenciales", ActivityLog.Redact("git@github.com:a/b.git https://github.com/a/b") == "git@github.com:a/b.git https://github.com/a/b");
+
+        var repo = Path.Combine(_zona, "log-repo");
+        G(_base, "init", "-q", "-b", "main", repo);
+        int before; lock (_captured) before = _captured.Count;
+
+        var s = new RepoSetup(git);
+        var r = await s.SetRemoteAsync(repo, "origin", "https://usuario:secreto-falso-9@example.invalid/x.git", false, false);
+        List<LogEntry> mine; lock (_captured) mine = _captured.Skip(before).ToList();
+        Check("registra el comando de escritura como Command", mine.Any(e => e.Level == LogLevel.Command && e.Text.StartsWith("$ git remote add origin")), string.Join(" | ", mine.Select(e => e.Text)));
+        Check("las consultas internas son Detail", mine.Any(e => e.Level == LogLevel.Detail && e.Text.StartsWith("$ git remote")) && mine.Where(e => e.Level == LogLevel.Command).All(e => !e.Text.Contains("rev-parse")));
+        Check("el comando acaba con su resultado", mine.Any(e => e.Level == LogLevel.Success && e.Text.StartsWith("✓ listo")));
+        Check("la contraseña de la dirección nunca se registra", mine.All(e => !e.Text.Contains("secreto-falso-9")) && mine.Any(e => e.Text.Contains("***@example.invalid")), r.Message);
+        Check("el origen es el nombre de la carpeta", mine.Any(e => e.Source == "log-repo"));
+
+        // La salida de un comando que falla se enseña y acaba en error
+        var bad = await new RepoSetup(git).SetRemoteAsync(repo, "otro", Path.Combine(_base, "no-existe.git"), fetch: true, pushFirst: false);
+        List<LogEntry> after; lock (_captured) after = _captured.Skip(before).ToList();
+        Check("un fallo de git queda como Error con su código", after.Any(e => e.Level == LogLevel.Error && e.Text.StartsWith("✗ código")) && !bad.Ok);
+
+        // Archivo de registro y limpieza
+        var dir = Path.Combine(_base, "logs-prueba");
+        Directory.CreateDirectory(dir);
+        var viejo = Path.Combine(dir, "2020-01-01.log");
+        File.WriteAllText(viejo, "viejo");
+        File.SetLastWriteTime(viejo, DateTime.Now.AddDays(-30));
+        ActivityLog.EnableFile(dir);
+        ActivityLog.Info("prueba", "línea de prueba https://u:clave-falsa@host/x");
+        ActivityLog.DisableFile();
+        var hoy = Path.Combine(dir, $"{DateTime.Now:yyyy-MM-dd}.log");
+        var contenido = File.Exists(hoy) ? File.ReadAllText(hoy) : "";
+        Check("guarda el registro en un archivo por día", contenido.Contains("[INF] prueba: línea de prueba") , contenido);
+        Check("también en el archivo se ocultan las credenciales", !contenido.Contains("clave-falsa"));
+        Check("borra los registros de más de 14 días", !File.Exists(viejo));
     }
 
     // ── Crear repositorio, commits y remoto ──────────────────────────────────────

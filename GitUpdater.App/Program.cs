@@ -19,6 +19,7 @@ internal static class Program
             return;
         }
 
+        GitUpdater.Core.ActivityLog.EnableFile(GitUpdater.Core.AppPaths.LogsDir);
         ApplicationConfiguration.Initialize();
         // Para que los avisos de progreso lleguen al hilo de la interfaz aunque aún no exista ninguna ventana.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
