@@ -35,6 +35,9 @@ public sealed class RepoResult
 
     public string SuggestedCommand { get; set; } = "";
 
+    /// <summary>Cuándo se hizo el último pull que descargó cambios (aunque no sea el de esta ejecución).</summary>
+    public DateTime? PulledAt { get; set; }
+
     public bool NeedsAttention => Status.IsProblem() || Warnings.Count > 0;
 }
 

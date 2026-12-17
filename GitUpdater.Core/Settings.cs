@@ -98,6 +98,9 @@ public static class AppPaths
     public static string SettingsFile => Path.Combine(DataDir, "settings.json");
     public static string HistoryFile => Path.Combine(DataDir, "history.json");
     public static string LastRunFile => Path.Combine(DataDir, "last-run.json");
+
+    /// <summary>Fecha del último pull con cambios de cada repositorio.</summary>
+    public static string PullDatesFile => Path.Combine(DataDir, "pull-dates.json");
 }
 
 public static class Json

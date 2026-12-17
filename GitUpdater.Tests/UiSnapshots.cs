@@ -32,6 +32,9 @@ static class UiSnapshots
                     Detail = "'main' tiene 1 commit(s) locales y 2 remotos. Se pueden fusionar sin conflictos.", Warnings = { "30 archivos con cambios sin guardar" } },
             new() { Path = Path.Combine(home, "proyecto-sin-remoto"), Status = RepoStatus.Skipped, Detail = "No tiene remoto configurado." },
         };
+        results[0].PulledAt = DateTime.Now;                          // nbar: acaba de bajar cambios
+        results[1].PulledAt = DateTime.Now.AddDays(-2).AddHours(-3); // garmin: bajó cambios hace dos días
+        results[3].PulledAt = DateTime.Now.AddDays(-9);              // zeus
         foreach (var r in results) if (r.SuggestedCommand.Length == 0) r.SuggestedCommand = $"git -C \"{r.Path}\" status -sb";
         HistoryStore.SaveLast(results);
         for (var i = 0; i < 3; i++)

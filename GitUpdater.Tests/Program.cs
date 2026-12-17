@@ -311,12 +311,50 @@ static class Tests
         Check("hay problemas detectados", rec.Problems >= 4, $"problemas={rec.Problems}");
         Check("informa del progreso", events.Count >= rec.Total && events.Any(e => e.Done == rec.Total), $"eventos={events.Count}");
 
+        await PullDateScenarioAsync();
+
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         var cancelled = false;
         try { await UpdateRunner.RunAsync(settings, git, "x", null, cts.Token); }
         catch (OperationCanceledException) { cancelled = true; }
         Check("se puede cancelar", cancelled);
+    }
+
+    /// <summary>La fecha del pull se anota al bajar cambios y se conserva cuando las siguientes ejecuciones están al día.</summary>
+    static async Task PullDateScenarioAsync()
+    {
+        var carry = Path.Combine(_base, "zona-fechas");
+        Directory.CreateDirectory(carry);
+        var repo = Path.Combine(carry, "con-novedades");
+        G(_base, "clone", "-q", _origin, repo);
+        Commit(_author, "novedad.txt", "n\n", "novedad");
+        Push();
+
+        var s = new AppSettings { Folders = new List<string> { carry } };
+        SettingsStore.Save(s);
+        var c = new GitUpdater.App.AppController();
+        var before = DateTime.Now.AddSeconds(-1);
+        await c.RunAsync("prueba");
+        var first = c.Results.Single();
+        Check("al bajar cambios se anota la fecha del pull", first.Status == RepoStatus.Updated && first.PulledAt is { } d && d > before, $"{first.Status} {first.PulledAt}");
+
+        await c.RunAsync("prueba");
+        var second = c.Results.Single();
+        Check("si luego está al día, se conserva la fecha anterior", second.Status == RepoStatus.UpToDate && second.PulledAt == first.PulledAt, $"{second.Status} {second.PulledAt} vs {first.PulledAt}");
+
+        var reopened = new GitUpdater.App.AppController();
+        Check("la fecha sobrevive al cerrar y abrir la aplicación", reopened.Results.Single().PulledAt == first.PulledAt, $"{reopened.Results.Single().PulledAt}");
+
+        // Una acción de resolver que trae commits también la anota.
+        File.WriteAllText(Path.Combine(repo, "lineas.txt"), Lines(1, "cambio local")); // cambia la línea 1
+        var remoteLines = File.ReadAllText(Path.Combine(_author, "lineas.txt")).Replace("linea 20", "linea 20 remota");
+        Commit(_author, "lineas.txt", remoteLines, "cambia la línea 20");
+        Push();
+        await c.RecheckAsync(repo);
+        Check("antes de resolver sigue con la fecha antigua", c.Results.Single().PulledAt == first.PulledAt);
+        var outcome = await c.StashAndPullAsync(repo);
+        Check("resolver con stash anota una fecha nueva", c.Results.Single().PulledAt > first.PulledAt, $"{outcome.Message} / {c.Results.Single().PulledAt} vs {first.PulledAt}");
     }
 
     static void StorageScenarios()

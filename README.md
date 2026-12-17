@@ -23,6 +23,9 @@ y no deja ningún repositorio a medias.
 | Error | Red, credenciales, cambios sin guardar que se sobrescribirían, rama remota borrada… |
 | Omitido | Sin remoto, sin rama remota asociada, sin commits o con HEAD suelto |
 
+La columna **Último pull** muestra cuándo se bajaron cambios por última vez en cada repositorio; la fecha se
+conserva aunque las siguientes ejecuciones los encuentren al día (se guarda en `pull-dates.json`).
+
 Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin guardar.
 Los archivos que git marca como modificados sin que su contenido haya cambiado (finales de línea con
 `core.autocrlf`) se refrescan solos antes del pull.
@@ -32,7 +35,7 @@ Con el botón derecho sobre un repositorio: abrir carpeta, terminal o VS Code, c
 
 ## Datos
 
-`%AppData%\GitUpdater`: `settings.json`, `history.json` (últimas 50 ejecuciones) y `last-run.json`.
+`%AppData%\GitUpdater`: `settings.json`, `history.json` (últimas 50 ejecuciones), `last-run.json` y `pull-dates.json`.
 
 ## Compilar
 

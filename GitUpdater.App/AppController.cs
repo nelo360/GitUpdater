@@ -9,6 +9,10 @@ public sealed class AppController
     private CancellationTokenSource? _cts;
     private readonly List<RepoResult> _live = new();
 
+    // Fecha del último pull con cambios de cada repositorio; se conserva entre ejecuciones.
+    private readonly Dictionary<string, DateTime> _pulls = new(StringComparer.OrdinalIgnoreCase);
+    private bool _pullsDirty;
+
     public AppSettings Settings { get; private set; }
     public List<RepoResult> Results { get; private set; } = new();
     public DateTime? LastRunTime { get; private set; }
@@ -33,6 +37,31 @@ public sealed class AppController
             LastRunTime = last.Time;
         }
         LastRecord = HistoryStore.Load().FirstOrDefault();
+
+        foreach (var (path, date) in Json.ReadFile<Dictionary<string, DateTime>>(AppPaths.PullDatesFile) ?? new())
+            _pulls[path] = date;
+        foreach (var r in Results) Stamp(r); // resultados guardados de antes de que existiera la columna
+        SavePulls();
+    }
+
+    /// <summary>Si el resultado trae fecha de pull, la recuerda; si no, le pone la última que se conoce.</summary>
+    private void Stamp(RepoResult r)
+    {
+        if (r.PulledAt is { } date)
+        {
+            if (!_pulls.TryGetValue(r.Path, out var known) || known < date) { _pulls[r.Path] = date; _pullsDirty = true; }
+        }
+        else if (_pulls.TryGetValue(r.Path, out var known))
+        {
+            r.PulledAt = known;
+        }
+    }
+
+    private void SavePulls()
+    {
+        if (!_pullsDirty) return;
+        Json.WriteFile(AppPaths.PullDatesFile, _pulls);
+        _pullsDirty = false;
     }
 
     public GitRunner? Git => _git ??= GitRunner.Create(Settings.GitPath);
@@ -64,11 +93,12 @@ public sealed class AppController
         {
             var progress = new Progress<RunProgress>(p =>
             {
-                if (p.Last is not null) _live.Add(p.Last);
+                if (p.Last is not null) { Stamp(p.Last); _live.Add(p.Last); }
                 ProgressChanged?.Invoke(this, p);
             });
             var report = await UpdateRunner.RunAsync(Settings.Clone(), git, trigger, progress, _cts.Token);
 
+            foreach (var r in report.Results) Stamp(r);
             Results = report.Results;
             LastRunTime = report.Record.End;
             LastRecord = report.Record;
@@ -87,6 +117,7 @@ public sealed class AppController
         }
         finally
         {
+            SavePulls();
             IsRunning = false;
             _cts?.Dispose();
             _cts = null;
@@ -110,8 +141,9 @@ public sealed class AppController
     {
         var git = Git;
         if (git is null) return new(false, "No se encuentra git.");
+        var before = await HeadAsync(git, path);
         var outcome = await new RepoUpdater(git, Settings).StashAndPullAsync(path);
-        await RecheckAsync(path);
+        await AfterActionAsync(git, path, before, outcome);
         return outcome;
     }
 
@@ -119,9 +151,25 @@ public sealed class AppController
     {
         var git = Git;
         if (git is null) return new(false, "No se encuentra git.");
+        var before = await HeadAsync(git, path);
         var outcome = await new RepoUpdater(git, Settings).MergeAsync(path);
-        await RecheckAsync(path);
+        await AfterActionAsync(git, path, before, outcome);
         return outcome;
+    }
+
+    private static async Task<string> HeadAsync(GitRunner git, string path) => (await git.RunAsync(path, new[] { "rev-parse", "HEAD" })).Text;
+
+    /// <summary>Vuelve a comprobar el repositorio y, si la acción trajo commits nuevos, anota la fecha del pull.</summary>
+    private async Task AfterActionAsync(GitRunner git, string path, string headBefore, ActionOutcome outcome)
+    {
+        var fresh = await RecheckAsync(path);
+        if (fresh is null || !outcome.Ok || await HeadAsync(git, path) == headBefore) return;
+
+        fresh.PulledAt = DateTime.Now;
+        Stamp(fresh);
+        SavePulls();
+        HistoryStore.SaveLast(Results);
+        ResultsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Añade el repositorio a las exclusiones y lo quita de la lista.</summary>
@@ -137,6 +185,8 @@ public sealed class AppController
 
     private void Replace(RepoResult fresh)
     {
+        Stamp(fresh);
+        SavePulls();
         var i = Results.FindIndex(r => r.Path.Equals(fresh.Path, StringComparison.OrdinalIgnoreCase));
         if (i >= 0) Results[i] = fresh; else Results.Add(fresh);
         HistoryStore.SaveLast(Results);

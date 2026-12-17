@@ -4,6 +4,9 @@ namespace GitUpdater.App;
 
 public sealed class MainForm : Form
 {
+    private const string PullColumn = "Pull";
+    private const string DateFormat = "dd/MM/yyyy HH:mm";
+
     private readonly AppController _c;
 
     private readonly Button _run = new() { Text = "Actualizar ahora", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
@@ -99,8 +102,25 @@ public sealed class MainForm : Form
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 100 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Repositorio", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn
+        {
+            Name = PullColumn,
+            HeaderText = "Último pull",
+            Width = 120,
+            HeaderCell = { ToolTipText = "Fecha del último pull que descargó cambios" },
+        });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Detalle", HeaderText = "Detalle", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Avisos", HeaderText = "Avisos", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24 });
+
+        // La fecha se ordena como fecha, no como texto.
+        _grid.SortCompare += (_, e) =>
+        {
+            if (e.Column.Name != PullColumn) return;
+            var a = (_grid.Rows[e.RowIndex1].Tag as RepoResult)?.PulledAt;
+            var b = (_grid.Rows[e.RowIndex2].Tag as RepoResult)?.PulledAt;
+            e.SortResult = Nullable.Compare(a, b);
+            e.Handled = true;
+        };
     }
 
     private void BuildMenu()
@@ -243,7 +263,7 @@ public sealed class MainForm : Form
     private void AddRow(RepoResult r)
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
-        var i = _grid.Rows.Add(r.Status.Label(), Shell.Shorten(r.Path), r.Branch, firstLine, string.Join(" · ", r.Warnings));
+        var i = _grid.Rows.Add(r.Status.Label(), Shell.Shorten(r.Path), r.Branch, r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings));
         var row = _grid.Rows[i];
         row.Tag = r;
         row.DefaultCellStyle.BackColor = r.Status switch
@@ -265,6 +285,7 @@ public sealed class MainForm : Form
         var r = Selected();
         if (r is null) { _detail.Clear(); return; }
         var lines = new List<string> { r.Path, $"Estado: {r.Status.Label()}" + (r.Branch.Length > 0 ? $"   Rama: {r.Branch}" : "") };
+        if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Warnings.Count > 0) { lines.Add(""); lines.AddRange(r.Warnings.Select(w => "⚠ " + w)); }
         if (r.Status.IsProblem() || r.Status == RepoStatus.Skipped) { lines.Add(""); lines.Add("Comando sugerido:  " + r.SuggestedCommand); }

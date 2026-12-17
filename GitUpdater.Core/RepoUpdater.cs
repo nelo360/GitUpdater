@@ -84,7 +84,9 @@ public sealed class RepoUpdater
             var after = (await Git(repo, ct, "rev-parse", "HEAD")).Text;
             if (after == before) return await WithWarnings(repo, Done(RepoStatus.UpToDate, note), ct);
             var count = (await Git(repo, ct, "rev-list", "--count", $"{before}..{after}")).Text;
-            return await WithWarnings(repo, Done(RepoStatus.Updated, $"{count} commit(s) nuevos en '{branch}'. {note}".Trim()), ct);
+            var updated = Done(RepoStatus.Updated, $"{count} commit(s) nuevos en '{branch}'. {note}".Trim());
+            updated.PulledAt = DateTime.Now;
+            return await WithWarnings(repo, updated, ct);
         }
 
         // El pull ha fallado: ¿es porque las dos ramas han avanzado por separado?
