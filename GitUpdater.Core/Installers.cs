@@ -24,10 +24,13 @@ public static class GitInstaller
     /// <summary>Busca la última versión publicada (instalador de 64 bits).</summary>
     public static async Task<GitRelease> FindLatestAsync(CancellationToken ct = default)
     {
+        ActivityLog.Info("descarga", "Buscando la última versión de git en " + SourceName + "…");
         using var http = NewClient();
         using var json = await http.GetStreamAsync(LatestApi, ct);
         using var doc = await JsonDocument.ParseAsync(json, cancellationToken: ct);
-        return ParseRelease(doc.RootElement);
+        var release = ParseRelease(doc.RootElement);
+        ActivityLog.Success("descarga", $"Última versión: Git {release.Version} ({release.Size / 1048576.0:0.0} MB)");
+        return release;
     }
 
     public static GitRelease ParseRelease(JsonElement release)
@@ -61,20 +64,26 @@ public static class GitInstaller
 
         if (release.Sha256 is not null)
         {
+            ActivityLog.Info("descarga", "Comprobando la suma SHA-256…");
             await using var fs = File.OpenRead(path);
             var actual = Convert.ToHexString(await SHA256.HashDataAsync(fs, ct));
             if (!actual.Equals(release.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 File.Delete(path);
+                ActivityLog.Error("descarga", "✗ la suma SHA-256 no coincide con la publicada: se descarta el archivo");
                 throw new InvalidOperationException("La descarga está dañada o no es la publicada: la suma SHA-256 no coincide.");
             }
+            ActivityLog.Success("descarga", "✓ SHA-256 correcta");
         }
 
+        ActivityLog.Info("descarga", "Comprobando la firma digital…");
         if (!Authenticode.IsValid(path, out var signer))
         {
             File.Delete(path);
+            ActivityLog.Error("descarga", "✗ firma digital no válida: se descarta el archivo");
             throw new InvalidOperationException("El instalador no tiene una firma digital válida, así que no se ejecutará.");
         }
+        ActivityLog.Success("descarga", "✓ firma válida: " + signer);
         return (path, signer);
     }
 
@@ -88,12 +97,16 @@ public static class GitInstaller
                 UseShellExecute = true,
                 Verb = "runas",
             };
+            ActivityLog.Info("instalar", "Ejecutando el instalador de git (Windows pide permiso de administrador)…");
             using var p = System.Diagnostics.Process.Start(psi)!;
             await p.WaitForExitAsync(ct);
-            return p.ExitCode == 0 ? new(true, "git instalado.") : new(false, $"El instalador terminó con el código {p.ExitCode}.");
+            if (p.ExitCode == 0) { ActivityLog.Success("instalar", "✓ git instalado"); return new(true, "git instalado."); }
+            ActivityLog.Error("instalar", $"✗ el instalador terminó con el código {p.ExitCode}");
+            return new(false, $"El instalador terminó con el código {p.ExitCode}.");
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
+            ActivityLog.Warning("instalar", "⊘ se canceló el permiso de administrador");
             return new(false, "Se canceló el permiso de administrador, así que no se ha instalado.");
         }
     }
@@ -103,11 +116,15 @@ public static class Downloader
 {
     public static async Task DownloadAsync(string url, string destination, IProgress<(long Done, long Total)>? progress, CancellationToken ct)
     {
+        ActivityLog.Info("descarga", "Descargando " + url);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(15) };
         http.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("GitUpdater", "1.0"));
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode();
         var total = response.Content.Headers.ContentLength ?? -1;
+        var nextMark = 10; // se anota cada 10 % (o cada 10 MB si no se sabe el tamaño)
+        long nextBytes = 10L << 20;
 
         await using var input = await response.Content.ReadAsStreamAsync(ct);
         await using var output = File.Create(destination);
@@ -119,6 +136,17 @@ public static class Downloader
             await output.WriteAsync(buffer.AsMemory(0, read), ct);
             done += read;
             progress?.Report((done, total));
+            if (total > 0 && done * 100 / total >= nextMark)
+            {
+                ActivityLog.Info("descarga", $"  {nextMark} %  ({done / 1048576.0:0.0} de {total / 1048576.0:0.0} MB)");
+                nextMark = (int)(done * 100 / total / 10 + 1) * 10;
+            }
+            else if (total <= 0 && done >= nextBytes)
+            {
+                ActivityLog.Info("descarga", $"  {done / 1048576.0:0} MB");
+                nextBytes += 10L << 20;
+            }
         }
+        ActivityLog.Success("descarga", $"✓ descarga completa ({done / 1048576.0:0.0} MB, {clock.Elapsed.TotalSeconds:0.0} s)");
     }
 }

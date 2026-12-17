@@ -48,7 +48,8 @@ public sealed class RepoSetup
         if (!firstCommit) return new(true, text + (created ? "" : " Los archivos que ya había quedan sin añadir."));
 
         var commit = await CommitAsync(folder, message, stageAll: true, ct);
-        return commit.Ok ? new(true, text + "\n" + commit.Message) : new(true, text + "\nPero el primer commit no se hizo:\n" + commit.Message);
+        // Si el commit falla el repositorio ya está creado, pero se avisa como error para que no pase desapercibido.
+        return commit.Ok ? new(true, text + "\n" + commit.Message) : new(false, text + "\nPero el primer commit no se hizo:\n" + commit.Message);
     }
 
     private async Task<bool> ValidBranchNameAsync(string name, CancellationToken ct) =>

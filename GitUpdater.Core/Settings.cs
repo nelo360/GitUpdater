@@ -37,8 +37,16 @@ public sealed class AppSettings
     /// <summary>Repositorios que se actualizan a la vez.</summary>
     public int Parallelism { get; set; } = 4;
 
+    /// <summary>La consola de actividad de la ventana principal está desplegada.</summary>
+    public bool ConsoleVisible { get; set; }
+
+    /// <summary>La consola enseña también las consultas internas de git.</summary>
+    public bool ConsoleDetail { get; set; }
+
     public AppSettings Clone() => new()
     {
+        ConsoleVisible = ConsoleVisible,
+        ConsoleDetail = ConsoleDetail,
         Folders = new List<string>(Folders),
         Depth = Depth,
         IncludeHidden = IncludeHidden,
@@ -81,6 +89,9 @@ public sealed class AppSettings
 
 public static class AppPaths
 {
+    /// <summary>Registro de actividad: un archivo .log por día.</summary>
+    public static string LogsDir => Path.Combine(DataDir, "logs");
+
     /// <summary>%AppData%\GitUpdater (o la carpeta de la variable GITUPDATER_DATA, que usan las pruebas).</summary>
     public static string DataDir
     {

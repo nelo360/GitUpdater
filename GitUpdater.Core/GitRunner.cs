@@ -111,16 +111,36 @@ public sealed class GitRunner
         var all = new StringBuilder();
         var gate = new object();
 
+        // Registro de actividad: las consultas internas van como «detalle» y no ensucian la consola.
+        var argList = args as IReadOnlyList<string> ?? args.ToList();
+        var quiet = IsReadOnly(argList);
+        var source = SameFolder(repo, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) ? "git" : Path.GetFileName(repo.TrimEnd('\\', '/'));
+        var level = (LogLevel normal) => quiet ? LogLevel.Detail : normal;
+        const int MaxOutputLines = 40;
+        var shown = 0;
+        var hidden = 0;
+        var secret = argList.Contains("credential") || argList.Contains("credential-store"); // su salida puede llevar contraseñas: no se registra
+        void LogLine(string text)
+        {
+            if (secret) return;
+            if (Interlocked.Increment(ref shown) <= MaxOutputLines) ActivityLog.Write(level(LogLevel.Output), source, text);
+            else Interlocked.Increment(ref hidden);
+        }
+        ActivityLog.Write(level(LogLevel.Command), source, "$ git " + string.Join(' ', argList.Select(Quote)));
+        var clock = Stopwatch.StartNew();
+
         using var p = new Process { StartInfo = psi };
         p.OutputDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
             lock (gate) { stdout.AppendLine(e.Data); all.AppendLine(e.Data); }
+            LogLine(e.Data);
         };
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
             lock (gate) { all.AppendLine(e.Data); }
+            LogLine(e.Data);
         };
 
         p.Start();
@@ -138,12 +158,52 @@ public sealed class GitRunner
         catch (OperationCanceledException)
         {
             try { p.Kill(entireProcessTree: true); } catch { /* ya había terminado */ }
-            if (ct.IsCancellationRequested) throw;
+            if (ct.IsCancellationRequested)
+            {
+                ActivityLog.Write(level(LogLevel.Warning), source, "⊘ cancelado");
+                throw;
+            }
+            ActivityLog.Write(level(LogLevel.Error), source, $"✗ tiempo de espera agotado ({clock.Elapsed.TotalSeconds:0} s): git no respondió");
             return new GitResult(-1, "", "Tiempo de espera agotado: git no respondió.");
         }
 
         p.WaitForExit(); // vacía los últimos datos pendientes de las salidas
+        if (hidden > 0) ActivityLog.Write(level(LogLevel.Output), source, $"… {hidden} líneas más");
+        var seconds = clock.Elapsed.TotalSeconds;
+        ActivityLog.Write(p.ExitCode == 0 ? level(LogLevel.Success) : level(LogLevel.Error), source,
+            p.ExitCode == 0 ? $"✓ listo ({seconds:0.0} s)" : $"✗ código {p.ExitCode} ({seconds:0.0} s)");
         lock (gate) return new GitResult(p.ExitCode, stdout.ToString(), all.ToString());
+    }
+
+    private static bool SameFolder(string a, string b) =>
+        string.Equals(a.TrimEnd('\\', '/'), b.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+
+    private static string Quote(string arg) => arg.Length > 0 && !arg.Any(c => char.IsWhiteSpace(c) || c == '"') ? arg : "\"" + arg.Replace("\"", "\\\"") + "\"";
+
+    private static readonly HashSet<string> ReadVerbs = new(StringComparer.Ordinal)
+    {
+        "rev-parse", "config", "status", "symbolic-ref", "rev-list", "log", "merge-base", "merge-tree", "diff", "for-each-ref",
+        "ls-files", "show", "cat-file", "hash-object", "check-ref-format", "version", "describe", "ls-tree",
+    };
+
+    /// <summary>Comandos que solo consultan (no cambian nada ni hablan con el servidor): se registran como detalle.</summary>
+    private static bool IsReadOnly(IReadOnlyList<string> args)
+    {
+        var rest = new List<string>();
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i] == "-c") { i++; continue; } // «-c clave=valor» que se pasa delante del comando
+            rest.Add(args[i]);
+        }
+        var verb = rest.FirstOrDefault(a => !a.StartsWith('-'));
+        if (verb is null) return true;
+        if (verb == "config") // leer un valor es consulta; asignarlo o quitarlo, no
+            return rest.Contains("--get") || rest.Contains("--get-all")
+                   || (rest.Count(a => !a.StartsWith('-')) <= 2 && !rest.Any(a => a.StartsWith("--unset") || a == "--add" || a == "--replace-all"));
+        if (ReadVerbs.Contains(verb)) return true;
+        if (verb == "remote") return rest.Count == 1 || rest.Contains("get-url");
+        if (verb == "branch") return rest.Contains("--show-current");
+        return false;
     }
 
     private static string RunSync(string exe, params string[] args)
