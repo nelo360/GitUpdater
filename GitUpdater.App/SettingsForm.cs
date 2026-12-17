@@ -10,7 +10,11 @@ public sealed class SettingsForm : Form
     private readonly NumericUpDown _depth = new() { Minimum = 0, Maximum = 10, Width = 60 };
     private readonly CheckBox _hidden = new() { Text = "Incluir carpetas ocultas y las que empiezan por punto", AutoSize = true };
     private readonly TextBox _exclusions = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AcceptsReturn = true };
-    private readonly TextBox _gitPath = new() { Dock = DockStyle.Fill, PlaceholderText = "Automática (se busca en el PATH y en Archivos de programa)" };
+    private readonly TextBox _gitPath = new() { Dock = DockStyle.Fill };
+    private readonly Label _gitInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 4, 0, 0) };
+
+    // Dónde está git si se encuentra solo (en el PATH o en las carpetas habituales de instalación).
+    private readonly string? _detectedGit = GitRunner.Locate(null);
     private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
     private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
@@ -158,18 +162,40 @@ public sealed class SettingsForm : Form
             if (dlg.ShowDialog(this) == DialogResult.OK) _gitPath.Text = dlg.FileName;
         };
         t.Controls.Add(browse, 1, 1);
+        t.Controls.Add(_gitInfo, 0, 2);
+        t.SetColumnSpan(_gitInfo, 2);
+        _gitPath.TextChanged += (_, _) => UpdateGitInfo();
 
         var th = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0), WrapContents = false };
         th.Controls.Add(new Label { Text = "Avisar si hay al menos", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         th.Controls.Add(_threshold);
         th.Controls.Add(new Label { Text = "archivos con cambios sin guardar", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
-        t.Controls.Add(th, 0, 2);
+        t.Controls.Add(th, 0, 3);
         t.SetColumnSpan(th, 2);
 
-        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        for (var i = 0; i < 4; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         return page;
+    }
+
+    private bool IsDetected(string path) =>
+        _detectedGit is not null && string.Equals(path.Trim(), _detectedGit, StringComparison.OrdinalIgnoreCase);
+
+    private void UpdateGitInfo()
+    {
+        var text = _gitPath.Text.Trim();
+        if (text.Length == 0)
+            _gitInfo.Text = _detectedGit is null
+                ? "No se ha encontrado git. Instálalo (https://git-scm.com) o indica aquí su ruta."
+                : "Automática: se usará el git que se encuentre en el equipo.";
+        else if (IsDetected(text))
+            _gitInfo.Text = "Detectada automáticamente. Si git cambia de sitio, se volverá a buscar sola.";
+        else if (!File.Exists(text))
+            _gitInfo.Text = "Esa ruta no existe.";
+        else
+            _gitInfo.Text = "Ruta indicada por ti.";
+        _gitInfo.ForeColor = _detectedGit is null && text.Length == 0 || text.Length > 0 && !File.Exists(text)
+            ? Color.Firebrick
+            : SystemColors.GrayText;
     }
 
     private static TableLayoutPanel NewTable(TabPage page)
@@ -190,7 +216,9 @@ public sealed class SettingsForm : Form
         _depth.Value = Math.Clamp(_s.Depth, 0, 10);
         _hidden.Checked = _s.IncludeHidden;
         _exclusions.Text = string.Join(Environment.NewLine, _s.Exclusions);
-        _gitPath.Text = _s.GitPath;
+        // Vacío = automática: se enseña la ruta que se ha encontrado, pero no se guarda como fija.
+        _gitPath.Text = _s.GitPath.Length > 0 ? _s.GitPath : _detectedGit ?? "";
+        UpdateGitInfo();
         _startWithWindows.Checked = _s.StartWithWindows;
         _runOnStart.Checked = _s.RunOnStart;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
@@ -207,6 +235,7 @@ public sealed class SettingsForm : Form
             return false;
         }
         var git = _gitPath.Text.Trim();
+        if (IsDetected(git)) git = ""; // es la automática: no se fija, para que siga buscándola sola
         if (git.Length > 0 && !File.Exists(git))
         {
             MessageBox.Show(this, "La ruta de git.exe no existe.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);

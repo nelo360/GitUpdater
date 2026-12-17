@@ -70,8 +70,19 @@ static class UiSnapshots
             Save(settings, Path.Combine(outDir, $"3-ajustes-{i + 1}.png"));
         }
 
+        // La ruta de git detectada se enseña en el cuadro, pero al guardar no se fija como ruta manual.
+        var fromForm = typeof(SettingsForm).GetMethod("FromForm", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+        var gitBox = Find<TextBox>(Find<TabControl>(settings)!.TabPages[2])!;
+        var detected = GitRunner.Locate(null);
+        var ok1 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == "" && gitBox.Text == detected;
+        gitBox.Text = typeof(object).Assembly.Location; // un archivo que existe, distinto de git
+        var ok2 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == gitBox.Text;
+        gitBox.Text = "";
+        var ok3 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == "";
+        Console.WriteLine($"Ruta de git en ajustes -> detectada no se fija: {ok1}; ruta propia se respeta: {ok2}; vacía = automática: {ok3}");
+
         try { Directory.Delete(data, true); } catch { }
-        return 0;
+        return ok1 && ok2 && ok3 ? 0 : 1;
     }
 
     static void Show(Form f)
