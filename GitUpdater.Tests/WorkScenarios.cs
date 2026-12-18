@@ -18,6 +18,7 @@ static partial class Tests
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
+        await CompareScenarios(git);
     }
 
     static async Task CommitSelectionScenarios(GitRunner git)
@@ -66,6 +67,25 @@ static partial class Tests
         var clash = await m.MergeAsync("choque");
         Check("con conflictos no toca nada", !clash.Ok && clash.Message.Contains("a.txt") && G(repo, "rev-parse", "HEAD") == head
               && G(repo, "status", "--porcelain") == "", clash.Message);
+    }
+
+    static async Task CompareScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nComparar y traer commits");
+        var repo = WorkRepo("comparar");
+        var m = new RefManager(git, repo);
+        G(repo, "switch", "-q", "-c", "otra");
+        Commit(repo, "b.txt", "b\n", "suelto");
+        Commit(repo, "a.txt", "otra\n", "choca");
+        G(repo, "switch", "-q", "main");
+        Commit(repo, "a.txt", "main\n", "solo en main");
+        var incoming = await m.OnlyInAsync("otra", "main");
+        var mine = await m.OnlyInAsync("main", "otra");
+        Check("separa lo que tiene cada rama", incoming.Count == 2 && mine.Count == 1 && mine[0].Subject == "solo en main");
+        Check("trae un commit suelto", (await m.CherryPickAsync(incoming[1].Hash)).Ok && File.Exists(Path.Combine(repo, "b.txt")));
+        var head = G(repo, "rev-parse", "HEAD");
+        var clash = await m.CherryPickAsync(incoming[0].Hash);
+        Check("si choca no cambia nada", !clash.Ok && G(repo, "rev-parse", "HEAD") == head && G(repo, "status", "--porcelain") == "", clash.Message);
     }
 
     static async Task DiffScenarios(GitRunner git)

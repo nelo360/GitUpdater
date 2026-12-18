@@ -135,20 +135,27 @@ public sealed class RepoBrowser
     }
 
     /// <summary>Todo el historial de una rama, del commit más reciente al más antiguo.</summary>
-    public async Task<List<CommitInfo>> HistoryAsync(string branch, CancellationToken ct = default)
-    {
-        var log = await Git(ct, "log", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%P%x1f%s", branch, "--");
-        if (!log.Ok) throw new InvalidOperationException("No se pudo leer el historial:\n" + log.Message);
+    public Task<List<CommitInfo>> HistoryAsync(string branch, CancellationToken ct = default) =>
+        new LogReader(_git, Folder).ReadAsync(branch, ct);
 
-        var commits = new List<CommitInfo>();
-        foreach (var line in log.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+    /// <summary>Lee una lista de commits de una rama o de un rango («a..b»).</summary>
+    internal sealed class LogReader(GitRunner git, string folder)
+    {
+        public async Task<List<CommitInfo>> ReadAsync(string range, CancellationToken ct)
         {
-            var f = line.TrimEnd('\r').Split('\u001f', 6);
-            if (f.Length < 6) continue;
-            DateTimeOffset.TryParse(f[3], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date);
-            commits.Add(new CommitInfo(f[0], f[1], f[2], date, f[4].Contains(' '), f[5]));
+            var log = await git.RunAsync(folder, new[] { "log", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%P%x1f%s", range, "--" }, ct);
+            if (!log.Ok) throw new InvalidOperationException("No se pudo leer el historial:\n" + log.Message);
+
+            var commits = new List<CommitInfo>();
+            foreach (var line in log.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var f = line.TrimEnd('\r').Split('\u001f', 6);
+                if (f.Length < 6) continue;
+                DateTimeOffset.TryParse(f[3], CultureInfo.InvariantCulture, DateTimeStyles.None, out var date);
+                commits.Add(new CommitInfo(f[0], f[1], f[2], date, f[4].Contains(' '), f[5]));
+            }
+            return commits;
         }
-        return commits;
     }
 
     /// <summary>Mensaje completo, autor y archivos cambiados de un commit.</summary>

@@ -89,6 +89,8 @@ del servidor, que queda enlazada), borrar, subir y cambiar de rama. Borrar pide 
 fusionar pide una segunda, y borrar del servidor se avisa aparte. La rama actual no se puede borrar.
 
 **Fusionar en la actual…** simula antes la fusión: si habría conflictos, dice en qué archivos y no toca nada.
+**Comparar…** enseña qué commits tiene cada rama y no la otra, con sus cambios, y permite **traer un commit suelto**
+(cherry-pick) a la rama actual.
 
 ### Menú del botón derecho (acepta varias filas para subir)
 

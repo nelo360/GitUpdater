@@ -22,6 +22,7 @@ public sealed class RefManager
 
     private readonly GitRunner _git;
     public string Repo { get; }
+    public DiffReader Diffs => new(_git, Repo);
 
     public RefManager(GitRunner git, string repo)
     {
@@ -151,6 +152,23 @@ public sealed class RefManager
         if (res.Ok) return new(true, $"Fusionada '{source}' en '{preview.Current}' ({preview.Commits} commit(s)).");
         if ((await Git(ct, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")).Ok) await Git(ct, "merge", "--abort");
         return new(false, "No se pudo fusionar (no se ha cambiado nada):\n" + res.Message);
+    }
+
+    // ── Comparar y traer commits sueltos ─────────────────────────────────────────
+
+    /// <summary>Los commits que están en <paramref name="has"/> y no en <paramref name="lacks"/>.</summary>
+    public async Task<List<CommitInfo>> OnlyInAsync(string has, string lacks, CancellationToken ct = default) =>
+        await new RepoBrowser.LogReader(_git, Repo).ReadAsync($"{lacks}..{has}", ct);
+
+    /// <summary>Copia un commit de otra rama sobre la actual. Si no se puede sin conflictos, no cambia nada.</summary>
+    public async Task<RefOutcome> CherryPickAsync(string hash, CancellationToken ct = default)
+    {
+        if ((await Git(ct, "rev-parse", "--verify", "--quiet", hash + "^2")).Ok)
+            return new(false, "Es un commit de fusión: no se puede traer suelto.");
+        var res = await Git(ct, "cherry-pick", hash);
+        if (res.Ok) return new(true, "Commit copiado a la rama actual.");
+        if ((await Git(ct, "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD")).Ok) await Git(ct, "cherry-pick", "--abort");
+        return new(false, "No se pudo traer el commit (no se ha cambiado nada). Puede que chocara con lo que ya tienes o que ya esté.\n" + res.Message);
     }
 
     // ── Tags ─────────────────────────────────────────────────────────────────────

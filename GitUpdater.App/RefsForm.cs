@@ -13,6 +13,7 @@ public sealed class RefsForm : Form
     private readonly Button _new = DialogKit.Btn("Nueva rama…");
     private readonly Button _copy = DialogKit.Btn("Clonar…");
     private readonly Button _switch = DialogKit.Btn("Cambiar a esta rama");
+    private readonly Button _compare = DialogKit.Btn("Comparar…");
     private readonly Button _push = DialogKit.Btn("Subir…");
     private readonly Button _merge = DialogKit.Btn("Fusionar en la actual…");
     private readonly Button _delete = DialogKit.Btn("Borrar…");
@@ -37,7 +38,7 @@ public sealed class RefsForm : Form
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;
-        ClientSize = new Size(1040, 520);
+        ClientSize = new Size(1120, 520);
         MinimumSize = new Size(720, 360);
 
         Columns(_branches, ("Rama", 240), ("Dónde", 90), ("Sigue a", 160), ("Fecha", 120), ("Último commit", 300));
@@ -50,7 +51,7 @@ public sealed class RefsForm : Form
         _tabs.TabPages.Add(tagPage);
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 8, 4) };
-        bar.Controls.AddRange(new Control[] { _new, _copy, _switch, _merge, _push, _delete, _fetch });
+        bar.Controls.AddRange(new Control[] { _new, _copy, _switch, _merge, _compare, _push, _delete, _fetch });
         Controls.Add(_tabs);
         Controls.Add(_status);
         Controls.Add(bar);
@@ -62,6 +63,7 @@ public sealed class RefsForm : Form
         _copy.Click += async (_, _) => await CreateAsync(Selected);
         _switch.Click += async (_, _) => await SwitchAsync();
         _merge.Click += async (_, _) => await MergeAsync();
+        _compare.Click += async (_, _) => await CompareAsync();
         _push.Click += async (_, _) => await PushAsync();
         _delete.Click += async (_, _) => await DeleteAsync();
         _fetch.Click += (_, _) => Loading = LoadAsync(fetch: true);
@@ -94,8 +96,8 @@ public sealed class RefsForm : Form
         _new.Text = OnTags ? "Nuevo tag…" : "Nueva rama…";
         _new.Enabled = _fetch.Enabled = !_busy;
         _copy.Enabled = !_busy && r is not null;
-        _switch.Visible = _merge.Visible = !OnTags;
-        _merge.Enabled = !_busy && r is { Current: false };
+        _switch.Visible = _merge.Visible = _compare.Visible = !OnTags;
+        _merge.Enabled = _compare.Enabled = !_busy && r is { Current: false };
         _switch.Enabled = !_busy && local && r is { Current: false };
         _push.Enabled = !_busy && local && DefaultRemote is not null;
         _delete.Enabled = !_busy && r is { Current: false };
@@ -206,6 +208,17 @@ public sealed class RefsForm : Form
         var how = p.FastForward ? "La rama actual solo avanzará (sin commit de fusión)." : "Se creará un commit de fusión. No hay conflictos.";
         if (!Confirm($"Fusionar '{r.Full}' en '{p.Current}'\n\n{p.Commits} commit(s). {how}\n\n¿Continuar?", MessageBoxIcon.Question)) return;
         await RunAsync(ct => _refs.MergeAsync(r.Full, ct));
+    }
+
+    private async Task CompareAsync()
+    {
+        if (Selected is not { Current: false } r) return;
+        var current = RefsOf(_branches).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        using var dlg = new CompareForm(_refs, current, r.Full);
+        dlg.ShowDialog(this);
+        if (!dlg.Changed) return;
+        Changed = true;
+        await LoadAsync(fetch: false);
     }
 
     private async Task PushAsync()
