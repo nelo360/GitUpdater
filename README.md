@@ -74,6 +74,8 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 (con buscador por mensaje, autor o hash, y el mensaje completo y los archivos cambiados de cada uno). Primero hace
 `fetch`, así que se ve también lo que aún no has bajado; no toca tus ramas ni tus archivos.
 
+En esa ventana, **Clonar a mi equipo…** clona el repositorio en la carpeta que elijas y lo añade a la lista.
+
 **Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
 (y el README) a `%AppData%\GitUpdater\explorar`, donde se borra a los 14 días sin usarse.
 

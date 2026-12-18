@@ -21,6 +21,7 @@ static partial class Tests
         await CompareScenarios(git);
         await StashScenarios(git);
         await UndoScenarios(git);
+        await CloneScenarios(git);
     }
 
     static async Task CommitSelectionScenarios(GitRunner git)
@@ -120,6 +121,18 @@ static partial class Tests
         G(repo, "commit", "-q", "-m", "otra vez");
         G(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
         Check("un commit ya subido no se deshace", (await setup.UndoableCommitAsync(repo)).Problem?.Contains("subido") == true);
+    }
+
+    static async Task CloneScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nClonar");
+        var source = WorkRepo("para-clonar");
+        var setup = new RepoSetup(git);
+        var dest = Path.Combine(_base, "clonado");
+        Check("saca el nombre de la carpeta de la dirección", RepoSetup.FolderNameFor("git@host:grupo/mi-repo.git") == "mi-repo"
+              && RepoSetup.FolderNameFor("https://host/a/b/") == "b");
+        Check("clona en una carpeta nueva", (await setup.CloneAsync(new Uri(source).AbsoluteUri, dest)).Ok && File.Exists(Path.Combine(dest, "a.txt")));
+        Check("no pisa una carpeta con cosas", !(await setup.CloneAsync(new Uri(source).AbsoluteUri, dest)).Ok);
     }
 
     static async Task DiffScenarios(GitRunner git)

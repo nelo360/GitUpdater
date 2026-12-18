@@ -615,7 +615,7 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "No se encuentra git.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        new BrowseForm(create(git)).Show();
+        new BrowseForm(create(git)) { CloneRequested = CloneAsync }.Show();
     }
 
     /// <summary>
@@ -631,6 +631,29 @@ public sealed class MainForm : Form
         await _c.RunAsync("comprobación", RunMode.Check);
         if (_c.LastRunTime == previous || !CanFocus) return; // cancelada, fallida o sin git
         await PushAsync(_c.Results);
+    }
+
+    /// <summary>Clona en una carpeta que elija el usuario y añade el repositorio a la lista.</summary>
+    private async Task CloneAsync(string url)
+    {
+        if (_c.Git is not { } git) return;
+        Activate();
+        if (IsBusy || _c.IsRunning)
+        {
+            MessageBox.Show(this, "Hay otra acción en marcha. Espera a que termine.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var pick = new FolderBrowserDialog { Description = "Elige dónde clonar (se creará una carpeta dentro)", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+        if (_c.Settings.Folders.FirstOrDefault(Directory.Exists) is { } first) pick.InitialDirectory = first;
+        if (pick.ShowDialog(this) != DialogResult.OK) return;
+
+        var folder = Path.Combine(pick.SelectedPath, RepoSetup.FolderNameFor(url));
+        await RunActionAsync($"Clonar en {Shell.Shorten(folder)}", async ct =>
+        {
+            var outcome = await new RepoSetup(git).CloneAsync(url, folder, ct);
+            if (outcome.Ok) await _c.CheckRepoAsync(folder, ct);
+            return outcome;
+        });
     }
 
     private async Task NewRepoAsync()

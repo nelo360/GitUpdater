@@ -11,6 +11,7 @@ public sealed class BrowseForm : Form
     private readonly ComboBox _branch = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Button _refresh = new() { Text = "Consultar el servidor", AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
     private readonly Button _changes = new() { Text = "Ver cambios del commit", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
+    private readonly Button _clone = new() { Text = "Clonar a mi equipo…", AutoSize = true, Padding = new Padding(8, 0, 8, 0), Visible = false };
     private readonly TextBox _search = new() { Width = 260, PlaceholderText = "Buscar en mensaje, autor o hash…" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly RichTextBox _readme = new() { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = true };
@@ -24,6 +25,15 @@ public sealed class BrowseForm : Form
     private List<CommitInfo> _shown = new();
     private string _detailHash = "";
     private bool _fillingBranches;
+
+    private Func<string, Task>? _cloneTo;
+
+    /// <summary>Qué hacer al pulsar «Clonar a mi equipo» (solo al explorar una dirección).</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Func<string, Task>? CloneRequested
+    {
+        set { _cloneTo = value; _clone.Visible = value is not null && _repo.Url is not null; }
+    }
 
     /// <summary>Termina cuando se ha cargado lo que se pidió al abrir la ventana.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
@@ -40,7 +50,8 @@ public sealed class BrowseForm : Form
 
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 8, 4), WrapContents = false };
         top.Controls.Add(new Label { Text = "Rama:", AutoSize = true, Margin = new Padding(3, 7, 3, 0) });
-        top.Controls.AddRange(new Control[] { _branch, _refresh });
+        top.Controls.AddRange(new Control[] { _branch, _refresh, _clone });
+        _clone.Click += async (_, _) => { if (_cloneTo is not null && _repo.Url is { } url) await _cloneTo(url); };
 
         var readmePage = new TabPage("README") { BackColor = SystemColors.Window, Padding = new Padding(16, 8, 4, 0) };
         readmePage.Controls.Add(_readme);

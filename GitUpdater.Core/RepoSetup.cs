@@ -55,6 +55,32 @@ public sealed class RepoSetup
     private async Task<bool> ValidBranchNameAsync(string name, CancellationToken ct) =>
         !name.StartsWith('-') && (await _git.RunGlobalAsync(new[] { "check-ref-format", "--branch", name }, ct)).Ok;
 
+    /// <summary>El nombre de carpeta que git pondría al clonar esa dirección.</summary>
+    public static string FolderNameFor(string url)
+    {
+        var name = url.Trim().TrimEnd('/', '\\');
+        name = name[(name.LastIndexOfAny(new[] { '/', '\\', ':' }) + 1)..];
+        if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) name = name[..^4];
+        name = string.Concat(name.Split(Path.GetInvalidFileNameChars())).Trim().TrimEnd('.');
+        return name.Length > 0 ? name : "repositorio";
+    }
+
+    /// <summary>Clona un repositorio en una carpeta nueva (o vacía).</summary>
+    public async Task<ActionOutcome> CloneAsync(string url, string folder, CancellationToken ct = default)
+    {
+        url = url.Trim();
+        if (ValidateRemote("origin", url) is { } reason) return new(false, reason);
+        if (!Path.IsPathFullyQualified(folder)) return new(false, "Indica la ruta completa de la carpeta.");
+        if (File.Exists(folder) || Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
+            return new(false, $"'{folder}' ya existe y no está vacía.");
+
+        var res = await _git.RunAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            new[] { "clone", "--", url, folder }, ct, timeout: TimeSpan.FromHours(1), interactive: true);
+        return res.Ok
+            ? new(true, $"Clonado en '{folder}'.")
+            : new(false, (GitErrors.IsAuthFailure(res.Message) ? "No se pudo clonar: faltan credenciales.\n" : "No se pudo clonar:\n") + Clean(res.Message));
+    }
+
     // ── Commits ──────────────────────────────────────────────────────────────────
 
     /// <summary>Los archivos con cambios sin guardar, en el formato corto de git (por ejemplo « M archivo.txt»).</summary>
