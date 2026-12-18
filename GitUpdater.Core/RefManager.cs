@@ -1,0 +1,164 @@
+using System.Globalization;
+
+namespace GitUpdater.Core;
+
+/// <summary>Una rama o un tag. En las ramas remotas, <see cref="Remote"/> es el nombre del remoto y Name va sin él.</summary>
+public sealed record GitRef(string Name, string? Remote, string Hash, string Upstream, bool Current, DateTime? Date, string Subject)
+{
+    /// <summary>Como se le nombra a git: «main» u «origin/main».</summary>
+    public string Full => Remote is null ? Name : $"{Remote}/{Name}";
+}
+
+/// <param name="NotMerged">No se borró porque tiene commits que no están en ningún otro sitio: hace falta forzarlo.</param>
+public sealed record RefOutcome(bool Ok, string Message, bool NotMerged = false);
+
+/// <summary>Crear, copiar y borrar ramas y tags. Nunca fuerza un push; el borrado forzado solo si se pide.</summary>
+public sealed class RefManager
+{
+    private const string Format = "--format=%(refname)%1f%(objectname:short)%1f%(upstream:short)%1f%(HEAD)%1f%(creatordate:unix)%1f%(contents:subject)";
+
+    private readonly GitRunner _git;
+    public string Repo { get; }
+
+    public RefManager(GitRunner git, string repo)
+    {
+        _git = git;
+        Repo = repo;
+    }
+
+    private Task<GitResult> Git(CancellationToken ct, params string[] args) =>
+        _git.RunAsync(Repo, args, ct, interactive: true); // lo pide el usuario: git puede pedir que inicie sesión
+
+    public async Task<List<string>> RemotesAsync(CancellationToken ct = default) => (await Git(ct, "remote")).Lines.ToList();
+
+    /// <summary>Trae las ramas y los tags del servidor (sin tocar las ramas locales).</summary>
+    public async Task<RefOutcome> FetchAsync(CancellationToken ct = default) =>
+        Done(await Git(ct, "fetch", "--all", "--prune"), "Consultado el servidor.", "No se pudo consultar el servidor");
+
+    public async Task<List<GitRef>> BranchesAsync(CancellationToken ct = default)
+    {
+        var remotes = await RemotesAsync(ct);
+        var list = new List<GitRef>();
+        foreach (var f in await ReadAsync(ct, "refs/heads", "refs/remotes"))
+        {
+            if (f[0].StartsWith("refs/heads/")) list.Add(Make(f, f[0]["refs/heads/".Length..], null));
+            else
+            {
+                var path = f[0]["refs/remotes/".Length..];
+                var remote = remotes.Where(r => path.StartsWith(r + "/")).MaxBy(r => r.Length);
+                if (remote is not null && path[(remote.Length + 1)..] is var name && name != "HEAD") list.Add(Make(f, name, remote));
+            }
+        }
+        return list;
+    }
+
+    /// <summary>Los tags locales, del más reciente al más antiguo.</summary>
+    public async Task<List<GitRef>> TagsAsync(CancellationToken ct = default) =>
+        (await ReadAsync(ct, "refs/tags")).Select(f => Make(f, f[0]["refs/tags/".Length..], null)).OrderByDescending(t => t.Date).ToList();
+
+    /// <summary>Los tags que hay en el servidor, o null si no se puede consultar.</summary>
+    public async Task<HashSet<string>?> RemoteTagsAsync(string remote, CancellationToken ct = default)
+    {
+        var res = await Git(ct, "ls-remote", "--tags", "--refs", remote);
+        if (!res.Ok) return null;
+        return res.Lines.Select(l => l.Split('\t')).Where(p => p.Length == 2 && p[1].StartsWith("refs/tags/"))
+            .Select(p => p[1]["refs/tags/".Length..]).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private async Task<List<string[]>> ReadAsync(CancellationToken ct, params string[] prefixes)
+    {
+        var res = await Git(ct, new[] { "for-each-ref", Format }.Concat(prefixes).ToArray());
+        if (!res.Ok) throw new InvalidOperationException("No se pudieron leer las ramas y los tags:\n" + res.Message);
+        return res.Lines.Select(l => l.Split('\u001f', 6)).Where(f => f.Length == 6).ToList();
+    }
+
+    private static GitRef Make(string[] f, string name, string? remote) => new(name, remote, f[1], f[2], f[3] == "*",
+        long.TryParse(f[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out var s) ? DateTimeOffset.FromUnixTimeSeconds(s).LocalDateTime : null, f[5]);
+
+    // ── Ramas ────────────────────────────────────────────────────────────────────
+
+    /// <summary>Crea una rama a partir de otra rama, un tag o un commit.</summary>
+    public async Task<RefOutcome> CreateBranchAsync(string name, string from, bool switchTo, CancellationToken ct = default)
+    {
+        name = name.Trim();
+        from = from.Trim();
+        if (await InvalidAsync("refs/heads/", name, from, ct) is { } why) return why;
+
+        // Si se copia «origin/x» como «x», la rama local queda enlazada con la remota; si no, sin enlazar.
+        var remotes = await RemotesAsync(ct);
+        var track = remotes.Any(r => from == $"{r}/{name}");
+        var res = await Git(ct, "branch", track ? "--track" : "--no-track", name, from);
+        if (!res.Ok) return new(false, "No se pudo crear la rama:\n" + res.Message);
+        if (!switchTo) return new(true, $"Creada la rama '{name}' a partir de '{from}'.");
+
+        var sw = await SwitchAsync(name, ct);
+        return sw.Ok ? new(true, $"Creada la rama '{name}' a partir de '{from}' y ya estás en ella.")
+                     : new(false, $"La rama '{name}' se ha creado, pero no se pudo cambiar a ella:\n" + sw.Message);
+    }
+
+    public async Task<RefOutcome> SwitchAsync(string name, CancellationToken ct = default) =>
+        Done(await Git(ct, "switch", "--no-guess", name), $"Ahora estás en la rama '{name}'.", "No se pudo cambiar de rama");
+
+    public async Task<RefOutcome> PushBranchAsync(string name, string remote, CancellationToken ct = default) =>
+        Done(await Git(ct, "push", "-u", remote, $"refs/heads/{name}:refs/heads/{name}"), $"Rama '{name}' subida a {remote}.", "No se pudo subir la rama");
+
+    public async Task<RefOutcome> DeleteBranchAsync(string name, bool force, CancellationToken ct = default)
+    {
+        var res = await Git(ct, "branch", force ? "-D" : "-d", "--", name);
+        if (res.Ok) return new(true, $"Borrada la rama '{name}'.\n{res.Message}"); // el mensaje de git trae el hash, para recuperarla
+        if (!force && res.Message.Contains("not fully merged"))
+            return new(false, $"La rama '{name}' tiene commits que no están fusionados.", NotMerged: true);
+        return new(false, "No se pudo borrar la rama:\n" + res.Message);
+    }
+
+    public async Task<RefOutcome> DeleteRemoteBranchAsync(string remote, string name, CancellationToken ct = default) =>
+        Done(await Git(ct, "push", remote, "--delete", $"refs/heads/{name}"), $"Borrada la rama '{name}' de {remote}.", "No se pudo borrar la rama del servidor");
+
+    // ── Tags ─────────────────────────────────────────────────────────────────────
+
+    /// <summary>Crea un tag (anotado si lleva mensaje) y, si se indica un remoto, lo sube.</summary>
+    public async Task<RefOutcome> CreateTagAsync(string name, string from, string message, string? pushTo, CancellationToken ct = default)
+    {
+        name = name.Trim();
+        from = from.Trim();
+        message = message.Trim();
+        if (await InvalidAsync("refs/tags/", name, from, ct) is { } why) return why;
+
+        // «^{commit}»: al copiar un tag anotado, el nuevo apunta al commit y no al otro tag.
+        var target = from + "^{commit}";
+        var res = message.Length > 0
+            ? await Git(ct, "tag", "-a", "-m", message, name, target)
+            : await Git(ct, "tag", "--no-sign", name, target);
+        if (!res.Ok) return new(false, "No se pudo crear el tag:\n" + res.Message);
+        if (pushTo is null) return new(true, $"Creado el tag '{name}' en '{from}'.");
+
+        var push = await PushTagAsync(name, pushTo, ct);
+        return push.Ok ? new(true, $"Creado el tag '{name}' y subido a {pushTo}.") : new(false, $"El tag '{name}' se ha creado, pero:\n" + push.Message);
+    }
+
+    public async Task<RefOutcome> PushTagAsync(string name, string remote, CancellationToken ct = default) =>
+        Done(await Git(ct, "push", remote, $"refs/tags/{name}"), $"Tag '{name}' subido a {remote}.", "No se pudo subir el tag");
+
+    public async Task<RefOutcome> DeleteTagAsync(string name, CancellationToken ct = default)
+    {
+        var res = await Git(ct, "tag", "-d", "--", name);
+        return res.Ok ? new(true, $"Borrado el tag '{name}'.\n{res.Message}") : new(false, "No se pudo borrar el tag:\n" + res.Message);
+    }
+
+    public async Task<RefOutcome> DeleteRemoteTagAsync(string remote, string name, CancellationToken ct = default) =>
+        Done(await Git(ct, "push", remote, "--delete", $"refs/tags/{name}"), $"Borrado el tag '{name}' de {remote}.", "No se pudo borrar el tag del servidor");
+
+    // ── Comunes ──────────────────────────────────────────────────────────────────
+
+    private async Task<RefOutcome?> InvalidAsync(string prefix, string name, string from, CancellationToken ct)
+    {
+        if (name.Length == 0 || name.StartsWith('-') || !(await Git(ct, "check-ref-format", prefix + name)).Ok)
+            return new(false, $"«{name}» no es un nombre válido (sin espacios ni «..», y no puede empezar por «-»).");
+        if (from.Length == 0 || from.StartsWith('-') || !(await Git(ct, "rev-parse", "--verify", "--quiet", from + "^{commit}")).Ok)
+            return new(false, $"No se encuentra «{from}» (tiene que ser una rama, un tag o un commit).");
+        return null;
+    }
+
+    private static RefOutcome Done(GitResult r, string ok, string fail) =>
+        r.Ok ? new(true, ok) : new(false, fail + (GitErrors.IsAuthFailure(r.Message) ? " (faltan credenciales)" : "") + ":\n" + r.Message);
+}

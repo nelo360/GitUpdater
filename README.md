@@ -76,6 +76,12 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 **Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
 (y el README) a `%AppData%\GitUpdater\explorar`, donde se borra a los 14 días sin usarse.
 
+### Ramas y tags
+
+Botón derecho → **Ramas y tags…**: crear, **clonar** (una rama o un tag nuevo a partir de otro, o traer a local una rama
+del servidor, que queda enlazada), borrar, subir y cambiar de rama. Borrar pide confirmación; una rama con commits sin
+fusionar pide una segunda, y borrar del servidor se avisa aparte. La rama actual no se puede borrar.
+
 ### Menú del botón derecho (acepta varias filas para subir)
 
 Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o comando sugerido; **Subir**;

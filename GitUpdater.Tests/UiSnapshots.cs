@@ -129,6 +129,18 @@ static class UiSnapshots
             for (var i = 0; i < 10; i++) Pump();
             Save(browse, Path.Combine(outDir, "11-commits.png"));
         }
+        G("branch", "desarrollo"); G("tag", "-a", "-m", "Primera entrega", "v1.0");
+        using (var refs = new RefsForm(new RefManager(controller.Git!, sample)))
+        {
+            Show(refs);
+            for (var i = 0; i < 200 && !refs.Loading.IsCompleted; i++) Pump();
+            Save(refs, Path.Combine(outDir, "15-ramas.png"));
+            Find<TabControl>(refs)!.SelectedIndex = 1;
+            for (var i = 0; i < 5; i++) Pump();
+            Save(refs, Path.Combine(outDir, "16-tags.png"));
+        }
+        using (var nr2 = new NewRefDialog(true, false, "v1.1", "main", new[] { "main", "v1.0" }, "origin"))
+        { Show(nr2); Save(nr2, Path.Combine(outDir, "17-nuevo-tag.png")); }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 

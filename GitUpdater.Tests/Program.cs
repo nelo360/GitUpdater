@@ -114,6 +114,7 @@ static partial class Tests
             StorageScenarios();
             await ExtraScenarios.RunAsync(git, _base, _origin, _author);
             await BrowseScenarios(git);
+            await RefScenarios(git);
         }
         finally
         {

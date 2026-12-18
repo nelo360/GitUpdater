@@ -183,6 +183,9 @@ public sealed class MainForm : Form
         var browse = Single(new ToolStripMenuItem("Ver historial y README…"));
         browse.Click += (_, _) => WithSelected(r => OpenBrowser(git => RepoBrowser.Local(git, r.Path)));
 
+        var refs = Single(new ToolStripMenuItem("Ramas y tags…"));
+        refs.Click += async (_, _) => await WithSelectedAsync(ManageRefsAsync);
+
         Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
         Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
@@ -210,7 +213,7 @@ public sealed class MainForm : Form
 
         _menu.Items.AddRange(new ToolStripItem[]
         {
-            browse, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
+            browse, refs, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
             _miCommit, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
@@ -635,6 +638,21 @@ public sealed class MainForm : Form
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         await RunActionAsync($"Crear el repositorio {Shell.Shorten(dlg.Folder)}", ct =>
             _c.CreateRepoAsync(dlg.Folder, dlg.Branch, dlg.FirstCommit, dlg.Message, dlg.AddReadme, dlg.RemoteUrl, dlg.PushFirst, ct));
+    }
+
+    private async Task ManageRefsAsync(RepoResult r)
+    {
+        if (_c.Git is not { } git) return;
+        using var dlg = new RefsForm(new RefManager(git, r.Path));
+        dlg.ShowDialog(this);
+        if (!dlg.Changed) return;
+
+        // La rama actual o lo que queda por subir pueden haber cambiado.
+        await RunActionAsync($"Comprobar {Shell.Shorten(r.Path)}", async ct =>
+        {
+            await _c.CheckRepoAsync(r.Path, ct);
+            return new ActionOutcome(true, "");
+        });
     }
 
     private async Task CommitAsync(RepoResult r)
