@@ -16,6 +16,31 @@ static partial class Tests
     static async Task WorkScenarios(GitRunner git)
     {
         await DiffScenarios(git);
+        await CommitSelectionScenarios(git);
+    }
+
+    static async Task CommitSelectionScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nElegir archivos y descartar");
+        var repo = WorkRepo("seleccion");
+        Commit(repo, "borrar.txt", "x\n", "otro");
+        var tree = new WorkingTree(git, repo);
+        File.WriteAllText(Path.Combine(repo, "a.txt"), "cambiado\n");
+        File.WriteAllText(Path.Combine(repo, "nuevo ñ [1].txt"), "n\n");
+        File.WriteAllText(Path.Combine(repo, "fuera.txt"), "f\n");
+        G(repo, "rm", "-q", "borrar.txt");
+        var changes = await tree.ChangesAsync();
+        Check("lista cada archivo con su estado", changes.Count == 4 && changes.Any(c => c.Path == "nuevo ñ [1].txt" && c.Untracked), string.Join(";", changes));
+        var done = await tree.CommitAsync(changes.Where(c => c.Path != "fuera.txt").ToList(), "parcial");
+        var left = await tree.ChangesAsync();
+        Check("el commit lleva solo lo marcado", done.Ok && left.Count == 1 && left[0].Path == "fuera.txt", done.Message);
+
+        File.WriteAllText(Path.Combine(repo, "a.txt"), "me equivoqué\n");
+        var discard = await tree.DiscardAsync((await tree.ChangesAsync()).Where(c => c.Path == "a.txt").ToList());
+        Check("descartar deja el archivo como en el commit", discard.Ok && File.ReadAllText(Path.Combine(repo, "a.txt")) == "cambiado\n"
+              && File.Exists(Path.Combine(repo, "fuera.txt")), discard.Message);
+        Check("y lo descartado queda en el stash", G(repo, "stash", "show", "-p").Contains("me equivoqué"));
+        Check("también descarta un archivo nuevo", (await tree.DiscardAsync(await tree.ChangesAsync())).Ok && !File.Exists(Path.Combine(repo, "fuera.txt")));
     }
 
     static async Task DiffScenarios(GitRunner git)

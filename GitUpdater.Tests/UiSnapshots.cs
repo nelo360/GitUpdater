@@ -172,7 +172,7 @@ static class UiSnapshots
         { Show(nr); Save(nr, Path.Combine(outDir, "7-nuevo-repo.png")); }
         using (var rd = new RemoteDialog(results[7].Path, "main", null))
         { Show(rd); Save(rd, Path.Combine(outDir, "8-remoto.png")); }
-        using (var cd = new CommitDialog(results[3].Path, new[] { " M src/App.tsx", " M src/pages/Contacto.tsx", "?? src/nuevo.ts" }))
+        using (var cd = new CommitDialog(results[3].Path, new[] { new FileChange(" M", "src/App.tsx"), new FileChange(" M", "src/pages/Contacto.tsx"), new FileChange("??", "src/nuevo.ts") }))
         { Show(cd); Save(cd, Path.Combine(outDir, "9-commit.png")); }
         using (var creds = new CredentialsDialog())
         { Show(creds); Save(creds, Path.Combine(outDir, "6-credenciales.png")); }

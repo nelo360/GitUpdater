@@ -348,54 +348,106 @@ public sealed class RemoteDialog : Form
     }
 }
 
-/// <summary>Hace un commit con los cambios que haya en el repositorio.</summary>
+/// <summary>Hace un commit con los archivos marcados; también permite ver o descartar sus cambios.</summary>
 public sealed class CommitDialog : Form
 {
     private readonly TextBox _message = new() { Multiline = true, Dock = DockStyle.Fill, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical };
-    private readonly CheckBox _all = new() { Text = "Añadir todos los cambios y los archivos nuevos", AutoSize = true, Checked = true };
+    private readonly CheckedListBox _files = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, Font = new Font("Consolas", 9f) };
+    private readonly Label _count = new() { Dock = DockStyle.Top, Height = 38, AutoEllipsis = true };
+    private readonly string _repoPath;
 
     public string Message => _message.Text.Trim();
-    public bool StageAll => _all.Checked;
 
-    public CommitDialog(string repoPath, IReadOnlyList<string> changes, DiffReader? diffs = null)
+    /// <summary>Los archivos marcados para el commit.</summary>
+    public IReadOnlyList<FileChange> Files => _files.CheckedItems.Cast<FileChange>().ToList();
+
+    public bool AllFiles => _files.CheckedItems.Count == _files.Items.Count;
+
+    /// <summary>Se ha descartado algún cambio.</summary>
+    public bool Discarded { get; private set; }
+
+    public CommitDialog(string repoPath, IReadOnlyList<FileChange> changes, WorkingTree? tree = null, DiffReader? diffs = null)
     {
-        DialogKit.Setup(this, "Hacer commit", new Size(640, 520));
+        _repoPath = repoPath;
+        DialogKit.Setup(this, "Hacer commit", new Size(680, 540));
         FormBorderStyle = FormBorderStyle.Sizable;
-        MinimumSize = new Size(520, 420);
+        MinimumSize = new Size(560, 420);
         MaximizeBox = true;
 
-        var files = new TextBox
-        {
-            Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
-            BackColor = SystemColors.Window, Font = new Font("Consolas", 9f),
-            Text = changes.Count == 0 ? "(no hay cambios sin guardar)" : string.Join(Environment.NewLine, changes),
-        };
+        var view = DialogKit.Btn("Ver cambios…");
+        var discard = DialogKit.Btn("Descartar…");
+        var toggle = DialogKit.Btn("Marcar o desmarcar todos");
+        var tools = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true };
+        tools.Controls.AddRange(new Control[] { view, discard, toggle });
+
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, Padding = new Padding(12, 0, 12, 0) };
-        split.Panel1.Controls.Add(files);
-        split.Panel1.Controls.Add(new Label { Text = $"{repoPath}\nCambios ({changes.Count}):", Dock = DockStyle.Top, Height = 38 });
+        split.Panel1.Controls.Add(_files);
+        split.Panel1.Controls.Add(_count);
+        split.Panel1.Controls.Add(tools);
         var msgPanel = new Panel { Dock = DockStyle.Fill };
         msgPanel.Controls.Add(_message);
         msgPanel.Controls.Add(new Label { Text = "Mensaje del commit:", Dock = DockStyle.Top, Height = 22, Padding = new Padding(0, 4, 0, 0) });
         split.Panel2.Controls.Add(msgPanel);
-        split.Panel2.Controls.Add(_all);
-        _all.Dock = DockStyle.Bottom;
-        HandleCreated += (_, _) => split.SplitterDistance = Math.Max(80, split.Height / 2);
+        HandleCreated += (_, _) => split.SplitterDistance = Math.Max(120, split.Height * 3 / 5);
+
+        Fill(changes);
+        _files.ItemCheck += (_, _) => { if (IsHandleCreated) BeginInvoke(ShowCount); };
+
+        FileChange? Current() => _files.SelectedItem as FileChange;
+        async Task View()
+        {
+            if (diffs is null || Current() is not { } f) return;
+            await DiffForm.ShowAsync(this, f.Path, () => diffs.WorkingAsync(f.Paths.ToList()));
+        }
+        view.Enabled = diffs is not null && changes.Count > 0;
+        discard.Enabled = tree is not null && changes.Count > 0;
+        view.Click += async (_, _) => await View();
+        _files.DoubleClick += async (_, _) => await View();
+        toggle.Click += (_, _) =>
+        {
+            var check = !AllFiles;
+            for (var i = 0; i < _files.Items.Count; i++) _files.SetItemChecked(i, check);
+        };
+        discard.Click += async (_, _) =>
+        {
+            if (tree is null || Current() is not { } f) return;
+            var sure = MessageBox.Show(this,
+                $"Se van a quitar los cambios sin guardar de:\n\n{f.Path}\n\nQuedará como en el último commit. Lo quitado se guarda en el stash por si lo necesitas.\n\n¿Descartar?",
+                "GitUpdater", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            if (!sure) return;
+            discard.Enabled = false;
+            var outcome = await tree.DiscardAsync(new[] { f });
+            if (!outcome.Ok) DialogKit.Warn(this, outcome.Message);
+            else Discarded = true;
+            Fill(await tree.ChangesAsync());
+            discard.Enabled = _files.Items.Count > 0;
+        };
 
         var ok = DialogKit.Btn("Hacer commit");
-        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        var cancel = DialogKit.Btn("Cerrar", DialogResult.Cancel);
         ok.Click += (_, _) =>
         {
             if (Message.Length == 0) { DialogKit.Warn(this, "Escribe el mensaje del commit."); return; }
+            if (_files.Items.Count > 0 && _files.CheckedItems.Count == 0) { DialogKit.Warn(this, "Marca al menos un archivo."); return; }
             DialogResult = DialogResult.OK;
         };
         CancelButton = cancel;
-        var view = DialogKit.Btn("Ver cambios…");
-        view.Enabled = diffs is not null && changes.Count > 0;
-        view.Click += async (_, _) => await DiffForm.ShowAsync(this, "Cambios sin guardar", () => diffs!.WorkingAsync());
-        Shown += (_, _) => { files.SelectionLength = 0; _message.Focus(); };
+        Shown += (_, _) => _message.Focus();
         Controls.Add(split);
-        Controls.Add(DialogKit.Buttons(cancel, ok, view));
+        Controls.Add(DialogKit.Buttons(cancel, ok));
     }
+
+    private void Fill(IReadOnlyList<FileChange> changes)
+    {
+        _files.Items.Clear();
+        foreach (var f in changes) _files.Items.Add(f, true);
+        if (_files.Items.Count > 0) _files.SelectedIndex = 0;
+        ShowCount();
+    }
+
+    private void ShowCount() => _count.Text = _files.Items.Count == 0
+        ? $"{_repoPath}\nNo hay cambios sin guardar."
+        : $"{_repoPath}\nCambios: {_files.CheckedItems.Count} de {_files.Items.Count} marcados para el commit.";
 }
 
 /// <summary>Barra de progreso con botón de cancelar para las descargas.</summary>

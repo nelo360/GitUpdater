@@ -62,7 +62,8 @@ Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierd
 
 - **Nuevo repositorio…**: elige una carpeta (nueva o con archivos), la rama inicial, si crear un `README.md` y si hacer
   un primer commit con lo que haya. Opcionalmente asigna ya el remoto `origin` y sube la rama.
-- **Hacer commit…** (botón derecho): ve los cambios pendientes, escribe el mensaje y guarda todo (o solo lo ya preparado).
+- **Hacer commit…** (botón derecho): marca los archivos que entran (todos por defecto) y escribe el mensaje.
+  **Descartar…** quita los cambios de un archivo; lo quitado queda en el stash, así que se puede recuperar.
   Necesita tu nombre y correo en **Ajustes > Cuenta de git**.
 - **Asignar / cambiar repositorio remoto…**: pega la dirección de GitHub/GitLab; puede consultar el servidor y enlazar la
   rama si ya existe allí, o subirla y enlazarla (`push -u`, nunca forzado). Si el servidor no responde, el remoto queda asignado y te avisa.

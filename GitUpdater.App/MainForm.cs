@@ -647,21 +647,38 @@ public sealed class MainForm : Form
         dlg.ShowDialog(this);
         if (!dlg.Changed) return;
 
-        // La rama actual o lo que queda por subir pueden haber cambiado.
-        await RunActionAsync($"Comprobar {Shell.Shorten(r.Path)}", async ct =>
-        {
-            await _c.CheckRepoAsync(r.Path, ct);
-            return new ActionOutcome(true, "");
-        });
+        await RefreshRowAsync(r.Path); // la rama actual o lo que queda por subir pueden haber cambiado
     }
 
     private async Task CommitAsync(RepoResult r)
     {
-        var changes = await _c.ChangesAsync(r.Path);
-        using var dlg = new CommitDialog(r.Path, changes, _c.Git is { } git ? new DiffReader(git, r.Path) : null);
-        if (dlg.ShowDialog(this) != DialogResult.OK) return;
-        await RunActionAsync($"Hacer commit ({Shell.Shorten(r.Path)})", ct => _c.CommitAsync(r.Path, dlg.Message, dlg.StageAll, ct));
+        if (_c.Git is not { } git) return;
+        var tree = new WorkingTree(git, r.Path);
+        using var dlg = new CommitDialog(r.Path, await tree.ChangesAsync(), tree, new DiffReader(git, r.Path));
+        if (dlg.ShowDialog(this) != DialogResult.OK)
+        {
+            if (dlg.Discarded) await RefreshRowAsync(r.Path);
+            return;
+        }
+
+        // Con todo marcado se usa «add -A», que también sirve para cerrar una fusión a medias.
+        var files = dlg.Files;
+        var all = dlg.AllFiles;
+        await RunActionAsync($"Hacer commit ({Shell.Shorten(r.Path)})", async ct =>
+        {
+            if (all) return await _c.CommitAsync(r.Path, dlg.Message, stageAll: true, ct);
+            var outcome = await tree.CommitAsync(files, dlg.Message, ct);
+            await _c.CheckRepoAsync(r.Path, ct);
+            return outcome;
+        });
     }
+
+    /// <summary>Vuelve a comprobar un repositorio después de haberlo cambiado desde un cuadro.</summary>
+    private Task RefreshRowAsync(string path) => RunActionAsync($"Comprobar {Shell.Shorten(path)}", async ct =>
+    {
+        await _c.CheckRepoAsync(path, ct);
+        return new ActionOutcome(true, "");
+    });
 
     private async Task AssignRemoteAsync(RepoResult r)
     {
