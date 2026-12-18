@@ -69,6 +69,8 @@ public sealed class RefsForm : Form
         _delete.Click += async (_, _) => await DeleteAsync();
         _cleanup.Click += async (_, _) => await CleanupAsync();
         _fetch.Click += (_, _) => Loading = LoadAsync(fetch: true);
+        foreach (var list in new[] { _branches, _tags })
+            CommitLinks.Attach(list, refs.Runner, i => new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash), () => { Changed = true; Loading = LoadAsync(fetch: false); });
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
         FormClosing += (_, e) =>
         {

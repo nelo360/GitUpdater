@@ -40,11 +40,7 @@ public sealed class NewsForm : Form
         Controls.Add(_status);
 
         _period.SelectedIndexChanged += (_, _) => Loading = LoadAsync();
-        _list.DoubleClick += async (_, _) =>
-        {
-            if (_list.SelectedItems.Count == 0 || _list.SelectedItems[0].Tag is not NewsItem item) return;
-            await DiffForm.ShowAsync(this, $"{item.Commit.ShortHash} — {item.Commit.Subject}", () => _news.Diffs(item.Repo).CommitAsync(item.Commit.Hash));
-        };
+        CommitLinks.Attach(_list, news.Runner, i => i.Tag is NewsItem n ? new CommitRef(n.Repo, n.Commit.Hash) : null);
         Shown += (_, _) => Loading = LoadAsync();
         FormClosed += (_, _) => _closing.Cancel();
     }
@@ -70,7 +66,7 @@ public sealed class NewsForm : Form
             _list.EndUpdate();
             _status.Text = items.Count == 0
                 ? "No ha llegado nada en ese periodo. Pulsa «Comprobar» en la ventana principal para consultar los servidores."
-                : $"{items.Count} commit(s) en {items.Select(i => i.Repo).Distinct().Count()} repositorio(s). Doble clic para ver los cambios.";
+                : $"{items.Count} commit(s) en {items.Select(i => i.Repo).Distinct().Count()} repositorio(s). Doble clic o Enter abre el commit.";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!IsDisposed) _status.Text = "✗ " + ex.Message.Replace('\n', ' '); }

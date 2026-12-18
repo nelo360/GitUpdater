@@ -116,6 +116,7 @@ static partial class Tests
             await BrowseScenarios(git);
             await RefScenarios(git);
             await WorkScenarios(git);
+            await CommitScenarios(git);
         }
         finally
         {

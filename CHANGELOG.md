@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.12
+
+- Doble clic o Enter en cualquier commit abre una ventana con sus cambios archivo por archivo.
+- El panel de detalle enseña los últimos commits del repositorio elegido.
+
 ## 0.1.11
 
 - «Actualizar ahora» enseña al terminar lo que queda por subir, y el botón «Subir pendientes» indica cuántos hay.

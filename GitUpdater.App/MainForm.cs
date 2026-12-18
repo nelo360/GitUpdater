@@ -33,7 +33,11 @@ public sealed class MainForm : Form
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView _grid = new();
-    private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Bottom, Height = 150, BackColor = SystemColors.Window };
+    private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly Panel _detailPanel = new() { Dock = DockStyle.Bottom, Height = 150 };
+    private readonly SplitContainer _detailSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Panel2Collapsed = true };
+    private readonly CommitList _commits = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
+    private string _commitsOf = "";
     private readonly Splitter _detailSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 90, MinSize = 50 };
     private readonly ListView _history = new() { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = false };
     private readonly TextBox _historyDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
@@ -97,7 +101,15 @@ public sealed class MainForm : Form
         // El divisor cambia el alto del detalle; la lista ocupa el resto.
         repos.Controls.Add(_grid);
         repos.Controls.Add(_detailSplitter);
-        repos.Controls.Add(_detail);
+        _commits.Columns.Add("Commit", 75);
+        _commits.Columns.Add("Fecha", 115);
+        _commits.Columns.Add("Mensaje", 300);
+        _commits.Columns.Add("", 90);
+        _detailSplit.Panel1.Controls.Add(_detail);
+        _detailSplit.Panel2.Controls.Add(_commits);
+        _detailPanel.Controls.Add(_detailSplit);
+        _detailSplit.HandleCreated += (_, _) => _detailSplit.SplitterDistance = Math.Max(200, _detailSplit.Width * 9 / 20);
+        repos.Controls.Add(_detailPanel);
         repos.Controls.Add(filters);
 
         var hist = new TabPage("Historial");
@@ -145,7 +157,7 @@ public sealed class MainForm : Form
 
         // Altos de los paneles, sin dejar que se coman la pantalla si se guardaron en un monitor mayor.
         var half = (Screen.PrimaryScreen?.WorkingArea.Height ?? 1080) / 2;
-        if (s.DetailHeight > 0) _detail.Height = Math.Clamp(s.DetailHeight, 50, half);
+        if (s.DetailHeight > 0) _detailPanel.Height = Math.Clamp(s.DetailHeight, 50, half);
         if (s.ConsoleHeight > 0) _console.Height = Math.Clamp(s.ConsoleHeight, 80, half);
 
         foreach (DataGridViewColumn column in _grid.Columns)
@@ -162,7 +174,7 @@ public sealed class MainForm : Form
         var columns = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name,
             c => c.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? c.FillWeight : c.Width);
         var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
-        _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns, _detail.Height, _console.Height);
+        _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns, _detailPanel.Height, _console.Height);
     }
 
     // Se guarda también al cerrar a la bandeja (la ventana solo se oculta) y al salir.
@@ -358,8 +370,10 @@ public sealed class MainForm : Form
             }
         };
         // Al agrandar la consola se respeta el detalle y queda sitio para algunas filas.
-        _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detail.Height + 150;
+        _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detailPanel.Height + 150;
         _history.SelectedIndexChanged += (_, _) => ShowHistoryDetail();
+        if (_c.Git is { } runner)
+            CommitLinks.Attach(_commits, runner, i => new CommitRef(_commitsOf, i.Text), async () => await RefreshRowAsync(_commitsOf));
 
         _c.RunStarted += (_, _) =>
         {
@@ -483,6 +497,7 @@ public sealed class MainForm : Form
     private void ShowDetail()
     {
         var all = SelectedAll();
+        ShowCommits(all.Count == 1 ? all[0] : null);
         if (all.Count == 0) { _detail.Clear(); return; }
         if (all.Count > 1)
         {
@@ -497,14 +512,28 @@ public sealed class MainForm : Form
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Warnings.Count > 0) { lines.Add(""); lines.AddRange(r.Warnings.Select(w => "⚠ " + w)); }
-        if (r.NewCommits.Count > 0)
-        {
-            lines.Add("");
-            lines.Add("Commits que trajo ese pull:");
-            lines.AddRange(r.NewCommits.Select(c => "  " + c));
-        }
         if (r.Status.IsProblem() || r.Status == RepoStatus.Skipped) { lines.Add(""); lines.Add("Comando sugerido:  " + r.SuggestedCommand); }
         _detail.Text = string.Join(Environment.NewLine, lines.SelectMany(l => l.Split('\n')).Select(l => l.TrimEnd('\r')));
+    }
+
+    /// <summary>Los últimos commits del repositorio elegido, marcando los que faltan por subir y los recién bajados.</summary>
+    private async void ShowCommits(RepoResult? r)
+    {
+        var path = _commitsOf = r?.Path ?? "";
+        _commits.Items.Clear();
+        _detailSplit.Panel2Collapsed = true;
+        if (r is null || _c.Git is not { } git || !Directory.Exists(path)) return;
+
+        var log = await git.RunAsync(path, new[] { "log", "-n", "30", "--format=%h%x1f%cd%x1f%s", "--date=format:%d/%m/%Y %H:%M" }, silent: true);
+        var unpushed = await git.RunAsync(path, new[] { "log", "-n", "30", "--format=%h", "@{upstream}..HEAD" }, silent: true);
+        // Mientras tanto se puede haber elegido otra fila o cerrado la ventana.
+        if (IsDisposed || path != _commitsOf || !log.Ok || _commits.Items.Count > 0) return;
+
+        var pending = unpushed.Ok ? unpushed.Lines.ToHashSet() : new HashSet<string>();
+        var pulled = r.NewCommits.Select(c => c.Split(' ')[0]).ToHashSet();
+        foreach (var f in log.Lines.Select(l => l.Split('\u001f')).Where(f => f.Length == 3))
+            _commits.Items.Add(new ListViewItem(new[] { f[0], f[1], f[2], pending.Contains(f[0]) ? "↑ por subir" : pulled.Contains(f[0]) ? "↓ nuevo" : "" }));
+        _detailSplit.Panel2Collapsed = _commits.Items.Count == 0;
     }
 
     private void ReloadHistory()
@@ -632,7 +661,7 @@ public sealed class MainForm : Form
         try { items = await Task.WhenAll(pushable.Select(async r => new PushItem(r, await _c.UnpushedAsync(r.Path)))); }
         finally { EndBusy(); }
 
-        using var dlg = new PushDialog(items);
+        using var dlg = new PushDialog(items, _c.Git);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
         var chosen = dlg.Selected;

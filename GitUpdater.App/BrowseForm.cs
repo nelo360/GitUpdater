@@ -10,7 +10,7 @@ public sealed class BrowseForm : Form
 
     private readonly ComboBox _branch = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Button _refresh = new() { Text = "Consultar el servidor", AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
-    private readonly Button _changes = new() { Text = "Ver cambios del commit", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
+    private readonly Button _changes = new() { Text = "Abrir el commit", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
     private readonly Button _clone = new() { Text = "Clonar a mi equipo…", AutoSize = true, Padding = new Padding(8, 0, 8, 0), Visible = false };
     private readonly TextBox _search = new() { Width = 260, PlaceholderText = "Buscar en mensaje, autor o hash…" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -83,8 +83,8 @@ public sealed class BrowseForm : Form
         _search.TextChanged += (_, _) => Filter();
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(_shown[e.ItemIndex]);
         _list.SelectedIndexChanged += async (_, _) => { if (_list.SelectedIndices.Count > 0) await ShowCommitAsync(_shown[_list.SelectedIndices[0]].Hash); };
-        _changes.Click += async (_, _) => await ShowChangesAsync();
-        _list.DoubleClick += async (_, _) => await ShowChangesAsync();
+        _changes.Click += (_, _) => { if (SelectedCommit is { } c) CommitLinks.Open(this, _repo.Runner, c); };
+        CommitLinks.Attach(_list, repo.Runner, _ => SelectedCommit, () => Loading = LoadAsync(fetch: false));
         _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(200, _list.ClientSize.Width - 130 - 160 - 80);
         _readme.LinkClicked += (_, e) => OpenLink(e.LinkText);
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
@@ -207,16 +207,8 @@ public sealed class BrowseForm : Form
         catch (OperationCanceledException) { }
     }
 
-    private async Task ShowChangesAsync()
-    {
-        if (_list.SelectedIndices.Count == 0) return;
-        var commit = _shown[_list.SelectedIndices[0]];
-        try
-        {
-            await DiffForm.ShowAsync(this, $"{commit.ShortHash} — {commit.Subject}", () => _repo.Diffs.CommitAsync(commit.Hash, _closing.Token));
-        }
-        catch (OperationCanceledException) { }
-    }
+    private CommitRef? SelectedCommit =>
+        _list.SelectedIndices.Count == 0 ? null : new CommitRef(_repo.Folder, _shown[_list.SelectedIndices[0]].Hash, _repo.Url);
 
     /// <summary>Solo se abren direcciones web: el README viene de fuera.</summary>
     private void OpenLink(string? link)

@@ -12,7 +12,7 @@ public sealed class CompareForm : Form
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly TabPage _incomingPage = new();
     private readonly TabPage _minePage = new();
-    private readonly Button _view = DialogKit.Btn("Ver cambios…");
+    private readonly Button _view = DialogKit.Btn("Abrir el commit");
     private readonly Button _pick = DialogKit.Btn("Traer este commit a la actual…");
     private bool _busy;
 
@@ -46,9 +46,9 @@ public sealed class CompareForm : Form
         _tabs.SelectedIndexChanged += (_, _) => UpdateButtons();
         _incoming.SelectedIndexChanged += (_, _) => UpdateButtons();
         _mine.SelectedIndexChanged += (_, _) => UpdateButtons();
-        _incoming.DoubleClick += async (_, _) => await ViewAsync();
-        _mine.DoubleClick += async (_, _) => await ViewAsync();
-        _view.Click += async (_, _) => await ViewAsync();
+        foreach (var list in new[] { _incoming, _mine })
+            CommitLinks.Attach(list, refs.Runner, i => new CommitRef(refs.Repo, ((CommitInfo)i.Tag!).Hash));
+        _view.Click += (_, _) => { if (Selected is { } c) CommitLinks.Open(this, _refs.Runner, new CommitRef(_refs.Repo, c.Hash)); };
         _pick.Click += async (_, _) => await PickAsync();
         Shown += (_, _) => Loading = LoadAsync();
         FormClosing += (_, e) => { if (_busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
@@ -96,12 +96,6 @@ public sealed class CompareForm : Form
             item.SubItems.AddRange(new[] { c.Author, c.Subject, c.ShortHash });
             list.Items.Add(item);
         }
-    }
-
-    private async Task ViewAsync()
-    {
-        if (Selected is not { } c) return;
-        await DiffForm.ShowAsync(this, $"{c.ShortHash} — {c.Subject}", () => _refs.Diffs.CommitAsync(c.Hash));
     }
 
     private async Task PickAsync()

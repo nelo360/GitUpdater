@@ -9,10 +9,11 @@ public sealed class PushDialog : Form
 {
     private readonly IReadOnlyList<PushItem> _items;
     private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
-    private readonly TextBox _commits = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, BackColor = SystemColors.Window, Font = new Font("Consolas", 9f) };
+    private readonly CommitList _commits = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
+    private readonly Label _where = new() { Dock = DockStyle.Top, Height = 40, AutoEllipsis = true, UseMnemonic = false };
     private readonly Button _ok = new() { AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.OK };
 
-    public PushDialog(IReadOnlyList<PushItem> items)
+    public PushDialog(IReadOnlyList<PushItem> items, GitRunner? git = null)
     {
         _items = items;
         Text = "Subir (push)";
@@ -32,6 +33,11 @@ public sealed class PushDialog : Form
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(12, 0, 12, 0) };
         split.Panel1.Controls.Add(_list);
         split.Panel2.Controls.Add(_commits);
+        split.Panel2.Controls.Add(_where);
+        _commits.Columns.Add("Commit", 80);
+        _commits.Columns.Add("Mensaje (doble clic para abrirlo)", 400);
+        if (git is not null)
+            CommitLinks.Attach(_commits, git, i => new CommitRef(_items[_list.SelectedIndex].Repo.Path, i.Text));
         HandleCreated += (_, _) => split.SplitterDistance = Math.Max(120, split.Width * 2 / 5);
 
         var cancel = new Button { Text = "Cancelar", AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.Cancel };
@@ -74,12 +80,16 @@ public sealed class PushDialog : Form
 
     private void ShowCommits()
     {
-        if (_list.SelectedIndex < 0) { _commits.Clear(); return; }
+        _commits.Items.Clear();
+        if (_list.SelectedIndex < 0) { _where.Text = ""; return; }
         var item = _items[_list.SelectedIndex];
-        var lines = new List<string> { item.Repo.Path, $"Rama: {item.Repo.Branch}", "", "Commits que se subirán:" };
-        lines.AddRange(item.Commits.Select(c => "  " + c));
-        if (item.Commits.Count == 0) lines.Add("  (no se ha podido leer la lista)");
-        _commits.Text = string.Join(Environment.NewLine, lines);
+        _where.Text = $"{item.Repo.Path}\nRama: {item.Repo.Branch}" + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
+        foreach (var line in item.Commits)
+        {
+            // Cada línea llega como «hash mensaje (autor)».
+            var parts = line.Split(' ', 2);
+            _commits.Items.Add(new ListViewItem(new[] { parts[0], parts.Length > 1 ? parts[1] : "" }));
+        }
     }
 }
 

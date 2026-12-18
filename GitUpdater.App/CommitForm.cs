@@ -1,0 +1,183 @@
+using System.Diagnostics;
+using GitUpdater.Core;
+
+namespace GitUpdater.App;
+
+/// <summary>A qué commit apunta una fila. <paramref name="Explored"/> = dirección que se está explorando, no un repositorio propio.</summary>
+public sealed record CommitRef(string Repo, string Hash, string? ExploredUrl = null);
+
+/// <summary>Lo que se puede hacer con una lista de commits, igual en toda la aplicación.</summary>
+public static class CommitLinks
+{
+    /// <summary>Doble clic o Enter abre el commit de la fila.</summary>
+    /// <param name="changed">Se llama si desde la ventana se creó una rama o un tag.</param>
+    public static void Attach(ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed = null)
+    {
+        list.ItemActivate += (_, _) =>
+        {
+            if (ItemOf(list) is { } item && of(item) is { } commit && Open(list.FindForm()!, git, commit)) changed?.Invoke();
+        };
+    }
+
+    private static ListViewItem? ItemOf(ListView list) =>
+        list.SelectedIndices.Count > 0 ? list.Items[list.SelectedIndices[0]] : null;
+
+    /// <summary>Abre la ventana del commit. Devuelve true si desde ella se cambió algo.</summary>
+    public static bool Open(IWin32Window owner, GitRunner git, CommitRef commit)
+    {
+        using var form = new CommitForm(git, commit);
+        form.ShowDialog(owner);
+        return form.Changed;
+    }
+}
+
+/// <summary>Lista en la que Enter abre la fila en lugar de pulsar el botón por defecto del cuadro.</summary>
+public sealed class CommitList : ListView
+{
+    protected override bool IsInputKey(Keys keyData) => keyData == Keys.Enter || base.IsInputKey(keyData);
+}
+
+/// <summary>Un commit: quién, cuándo, el mensaje completo, dónde está y los cambios archivo por archivo.</summary>
+public sealed class CommitForm : Form
+{
+    private readonly GitRunner _git;
+    private readonly CommitRef _commit;
+    private readonly Label _subject = new() { Dock = DockStyle.Top, Height = 26, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 6, 8, 0) };
+    private readonly Label _meta = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0), ForeColor = SystemColors.GrayText };
+    private readonly Label _refs = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0) };
+    private readonly TextBox _message = new() { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Height = 72, BackColor = SystemColors.Window };
+    private readonly ListView _files = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
+    private readonly RichTextBox _diff = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = false };
+    private readonly Button _copy = DialogKit.Btn("Copiar hash");
+    private readonly Button _web = DialogKit.Btn("Abrir en la web");
+    private readonly Button _branch = DialogKit.Btn("Crear rama aquí…");
+    private readonly Button _tag = DialogKit.Btn("Crear tag aquí…");
+    private readonly Button _compare = DialogKit.Btn("Comparar con la actual…");
+
+    private CommitDetails? _details;
+    private string? _webUrl;
+
+    /// <summary>Se ha creado una rama o un tag, o se ha traído un commit.</summary>
+    public bool Changed { get; private set; }
+
+    /// <summary>Termina cuando se ha cargado el commit.</summary>
+    public Task Loading { get; private set; } = Task.CompletedTask;
+
+    public CommitForm(GitRunner git, CommitRef commit)
+    {
+        _git = git;
+        _commit = commit;
+        Text = "Commit";
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        StartPosition = FormStartPosition.CenterParent;
+        ShowInTaskbar = false;
+        ClientSize = new Size(1080, 680);
+        MinimumSize = new Size(720, 440);
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+        _subject.Font = new Font(Font, FontStyle.Bold);
+        _subject.Text = "Leyendo…";
+
+        _files.Columns.Add("Archivo", 230);
+        _files.Columns.Add("+", 45, HorizontalAlignment.Right);
+        _files.Columns.Add("−", 45, HorizontalAlignment.Right);
+        var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
+        split.Panel1.Controls.Add(_files);
+        split.Panel2.Controls.Add(_diff);
+        HandleCreated += (_, _) => split.SplitterDistance = 345;
+
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
+        bar.Controls.AddRange(new Control[] { _copy, _web, _branch, _tag, _compare });
+        _branch.Visible = _tag.Visible = _compare.Visible = commit.ExploredUrl is null;
+        foreach (Button b in bar.Controls) b.Enabled = false;
+
+        Controls.Add(split);
+        Controls.Add(_message);
+        Controls.Add(_refs);
+        Controls.Add(_meta);
+        Controls.Add(_subject);
+        Controls.Add(bar);
+
+        _files.SelectedIndexChanged += (_, _) => ShowFile();
+        _copy.Click += (_, _) => Clipboard.SetText(_details!.Hash);
+        _web.Click += (_, _) => Process.Start(new ProcessStartInfo(RemoteUrl.CommitPage(_webUrl!, _details!.Hash)) { UseShellExecute = true });
+        _branch.Click += async (_, _) => await CreateAsync(tag: false);
+        _tag.Click += async (_, _) => await CreateAsync(tag: true);
+        _compare.Click += async (_, _) => await CompareAsync();
+        Shown += (_, _) => Loading = LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            var d = await new CommitInspector(_git, _commit.Repo).ReadAsync(_commit.Hash);
+            var url = _commit.ExploredUrl;
+            if (url is null && await new RepoSetup(_git).GetRemoteAsync(_commit.Repo) is { } remote) url = remote.Url;
+            if (IsDisposed) return;
+
+            _details = d;
+            _webUrl = url is null ? null : RemoteUrl.ToWebUrl(url);
+            Text = $"Commit {d.ShortHash} — {Shell.Shorten(_commit.ExploredUrl ?? _commit.Repo)}";
+            _subject.Text = d.Subject;
+            _meta.Text = $"{d.Author} <{d.Email}>  ·  {d.Date.LocalDateTime:dd/MM/yyyy HH:mm}  ·  {d.ShortHash}" + (d.IsMerge ? "  ·  fusión" : "");
+            _refs.Text = Where(d);
+            _message.Text = d.Message.ReplaceLineEndings(Environment.NewLine);
+            _message.Select(0, 0);
+
+            foreach (var file in d.Files)
+                _files.Items.Add(new ListViewItem(new[] { file.Path, "+" + file.Added, "−" + file.Removed }) { Tag = file });
+            if (_files.Items.Count > 0) _files.Items[0].Selected = true;
+            else _diff.Text = "Este commit no cambia ningún archivo.";
+            ShowFile();
+
+            _copy.Enabled = true;
+            _web.Enabled = _webUrl is not null && (d.Pushed != false || _commit.ExploredUrl is not null);
+            _branch.Enabled = _tag.Enabled = _compare.Enabled = true;
+        }
+        catch (Exception ex) { if (!IsDisposed) { _subject.Text = "No se pudo leer el commit."; _diff.Text = ex.Message; } }
+    }
+
+    private string Where(CommitDetails d)
+    {
+        static string Few(IReadOnlyList<string> names) =>
+            names.Count == 0 ? "ninguno" : string.Join(", ", names.Take(6)) + (names.Count > 6 ? $" y {names.Count - 6} más" : "");
+
+        var state = _commit.ExploredUrl is not null ? "" : d.Pushed switch { true => "✓ Subido  ·  ", false => "↑ Sin subir  ·  ", _ => "Sin remoto  ·  " };
+        return $"{state}Ramas: {Few(d.Branches)}  ·  Tags: {Few(d.Tags)}";
+    }
+
+    private void ShowFile()
+    {
+        if (_files.SelectedItems.Count == 0 || _files.SelectedItems[0].Tag is not CommitFile file) return;
+        _diff.Rtf = DiffReader.ToRtf(file.Patch);
+        _diff.Select(0, 0);
+    }
+
+    private async Task CreateAsync(bool tag)
+    {
+        var refs = new RefManager(_git, _commit.Repo);
+        var remotes = await refs.RemotesAsync();
+        var remote = remotes.Contains("origin") ? "origin" : remotes.FirstOrDefault();
+        using var dlg = new NewRefDialog(tag, false, "", _details!.ShortHash, new[] { _details.ShortHash }, remote);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+        var outcome = tag
+            ? await refs.CreateTagAsync(dlg.RefName, dlg.From, dlg.Message, dlg.Extra ? remote : null)
+            : await refs.CreateBranchAsync(dlg.RefName, dlg.From, dlg.Extra);
+        Changed = true;
+        MessageBox.Show(this, outcome.Message, "GitUpdater", MessageBoxButtons.OK, outcome.Ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+        if (IsDisposed) return;
+        _files.Items.Clear();
+        await LoadAsync();
+    }
+
+    private async Task CompareAsync()
+    {
+        var refs = new RefManager(_git, _commit.Repo);
+        var current = (await refs.BranchesAsync()).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        using var dlg = new CompareForm(refs, current, _details!.ShortHash);
+        dlg.ShowDialog(this);
+        Changed |= dlg.Changed;
+    }
+}

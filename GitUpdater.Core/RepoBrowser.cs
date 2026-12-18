@@ -35,6 +35,8 @@ public sealed class RepoBrowser
 
     public DiffReader Diffs => new(_git, Folder);
 
+    public GitRunner Runner => _git;
+
     public static RepoBrowser Local(GitRunner git, string repo) => new(git, repo, null);
 
     public static RepoBrowser Remote(GitRunner git, string url)

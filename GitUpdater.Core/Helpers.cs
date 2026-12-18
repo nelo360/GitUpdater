@@ -64,6 +64,10 @@ public static class RemoteUrl
         return toSsh ? $"git@{host}:{path}.git" : $"https://{host}/{path}.git";
     }
 
+    /// <summary>La página de un commit en la web del repositorio.</summary>
+    public static string CommitPage(string web, string hash) =>
+        $"{web}/{(web.Contains("//bitbucket.org/", StringComparison.OrdinalIgnoreCase) ? "commits" : "commit")}/{hash}";
+
     public static string? ToWebUrl(string remote)
     {
         remote = remote.Trim();

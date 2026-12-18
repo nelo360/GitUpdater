@@ -32,6 +32,10 @@ Haz clic con el **botón derecho** sobre la fila:
 - **Stash:** guardar cambios a medias y recuperarlos.
 - **Subir (push)** y **Resolver:** para lo que está pendiente o bloqueado.
 
+## Ver un commit
+
+En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo.
+
 ## Botones y menús
 
 - **Subir pendientes:** enseña qué se va a subir antes de hacerlo.

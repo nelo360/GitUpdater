@@ -241,6 +241,23 @@ static class UiSnapshots
             controller.Results.Clear();
             controller.Results.AddRange(saved);
         }
+        using (var cf = new CommitForm(controller.Git!, new CommitRef(sample, "desarrollo")))
+        {
+            Show(cf);
+            for (var i = 0; i < 200 && !cf.Loading.IsCompleted; i++) Pump();
+            Save(cf, Path.Combine(outDir, "31-commit.png"));
+        }
+        {
+            var saved = controller.Results.ToList();
+            controller.Results.Clear();
+            controller.Results.Add(new RepoResult { Path = sample, Status = RepoStatus.UpToDate, Branch = "main" });
+            using var panel = new MainForm(controller);
+            Show(panel);
+            for (var i = 0; i < 10; i++) Pump();
+            Save(panel, Path.Combine(outDir, "32-panel-commits.png"));
+            controller.Results.Clear();
+            controller.Results.AddRange(saved);
+        }
         G("remote", "add", "origin", "https://gitlab.com/ana/ejemplo.git");
         using (var protocol = new ProtocolDialog(controller.Git!, new[] { sample }, ssh: true))
         {

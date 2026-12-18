@@ -23,6 +23,7 @@ public sealed class RefManager
     private readonly GitRunner _git;
     public string Repo { get; }
     public DiffReader Diffs => new(_git, Repo);
+    public GitRunner Runner => _git;
 
     public RefManager(GitRunner git, string repo)
     {

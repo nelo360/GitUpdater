@@ -12,6 +12,8 @@ public sealed class NewsReader
 
     public NewsReader(GitRunner git) => _git = git;
 
+    public GitRunner Runner => _git;
+
     public DiffReader Diffs(string repo) => new(_git, repo);
 
     public async Task<List<NewsItem>> ReadAsync(IReadOnlyList<string> repos, DateTime since, CancellationToken ct = default)
