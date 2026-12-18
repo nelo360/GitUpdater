@@ -185,6 +185,20 @@ static class UiSnapshots
             for (var i = 0; i < 200 && !refs2.Loading.IsCompleted; i++) Pump();
             Save(refs2, Path.Combine(outDir, "22-ramas-acciones.png"));
         }
+        // Novedades y limpieza de ramas
+        var copy = Path.Combine(data, "copia");
+        Tests.Git(data, "clone", "-q", new Uri(sample).AbsoluteUri, copy);
+        File.WriteAllText(Path.Combine(sample, "llegado.txt"), "x"); G("add", "-A"); G("commit", "-q", "-m", "Un cambio que acaba de llegar");
+        Tests.Git(copy, "fetch", "-q");
+        using (var news = new NewsForm(new NewsReader(controller.Git!), new[] { copy }))
+        {
+            Show(news);
+            for (var i = 0; i < 200 && !news.Loading.IsCompleted; i++) Pump();
+            Save(news, Path.Combine(outDir, "23-novedades.png"));
+        }
+        using (var clean = new CleanupDialog("main", new RefManager(controller.Git!, sample).MergedBranchesAsync().GetAwaiter().GetResult()
+                   .DefaultIfEmpty(new GitRef("vieja", null, "abc1234", "", false, DateTime.Now, "Una rama ya fusionada")).ToList()))
+        { Show(clean); Save(clean, Path.Combine(outDir, "24-limpiar.png")); }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
