@@ -82,6 +82,8 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 En **Hacer commit…**, el botón *Ver cambios…* enseña línea a línea lo que vas a guardar. En el historial, doble clic
 en un commit (o *Ver cambios del commit*) enseña lo que cambió.
 
+**Deshacer el último commit…** quita el commit pero conserva sus cambios. Solo si aún no se ha subido.
+
 ### Stash
 
 Botón derecho → **Stash…**: guarda los cambios a medias (también los archivos nuevos), mira qué contiene cada guardado,

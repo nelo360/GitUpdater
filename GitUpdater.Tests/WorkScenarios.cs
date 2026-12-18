@@ -20,6 +20,7 @@ static partial class Tests
         await MergeScenarios(git);
         await CompareScenarios(git);
         await StashScenarios(git);
+        await UndoScenarios(git);
     }
 
     static async Task CommitSelectionScenarios(GitRunner git)
@@ -103,6 +104,22 @@ static partial class Tests
         Check("recupera sin quitarlo", (await s.RestoreAsync(entry, false)).Ok && File.ReadAllText(a) == "a medias\n" && (await s.ListAsync()).Count == 1);
         Check("borra del stash", (await s.DropAsync(entry)).Ok && (await s.ListAsync()).Count == 0);
         Check("no actúa sobre una entrada que ya no está", !(await s.DropAsync(entry)).Ok);
+    }
+
+    static async Task UndoScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nDeshacer el último commit");
+        var repo = WorkRepo("deshacer");
+        var setup = new RepoSetup(git);
+        Check("el primer commit no se deshace", (await setup.UndoableCommitAsync(repo)).Problem is not null);
+        Commit(repo, "a.txt", "dos\n", "segundo");
+        var last = await setup.UndoableCommitAsync(repo);
+        var done = await setup.UndoCommitAsync(repo, last.Hash);
+        Check("deshace conservando los cambios", done.Ok && File.ReadAllText(Path.Combine(repo, "a.txt")) == "dos\n"
+              && G(repo, "log", "--format=%s") == "base" && G(repo, "status", "--porcelain").StartsWith("M"), done.Message);
+        G(repo, "commit", "-q", "-m", "otra vez");
+        G(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
+        Check("un commit ya subido no se deshace", (await setup.UndoableCommitAsync(repo)).Problem?.Contains("subido") == true);
     }
 
     static async Task DiffScenarios(GitRunner git)

@@ -189,6 +189,9 @@ public sealed class MainForm : Form
         var stash = Single(new ToolStripMenuItem("Stash (cambios guardados)…"));
         stash.Click += async (_, _) => await WithSelectedAsync(StashAsync);
 
+        var undo = Single(new ToolStripMenuItem("Deshacer el último commit…"));
+        undo.Click += async (_, _) => await WithSelectedAsync(UndoCommitAsync);
+
         Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
         Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
@@ -217,7 +220,7 @@ public sealed class MainForm : Form
         _menu.Items.AddRange(new ToolStripItem[]
         {
             browse, refs, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
-            _miCommit, stash, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
+            _miCommit, undo, stash, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
         {
@@ -659,6 +662,27 @@ public sealed class MainForm : Form
         using var dlg = new StashForm(new StashManager(git, r.Path), r.Path);
         dlg.ShowDialog(this);
         if (dlg.Changed) await RefreshRowAsync(r.Path);
+    }
+
+    private async Task UndoCommitAsync(RepoResult r)
+    {
+        if (_c.Git is not { } git) return;
+        var setup = new RepoSetup(git);
+        var (hash, subject, problem) = await setup.UndoableCommitAsync(r.Path);
+        if (problem is not null)
+        {
+            MessageBox.Show(this, problem, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var sure = MessageBox.Show(this, $"Se va a deshacer el último commit de:\n\n{r.Path}\n\n«{subject}»\n\nLos cambios no se pierden. ¿Continuar?",
+            Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+        if (!sure) return;
+        await RunActionAsync($"Deshacer el último commit ({Shell.Shorten(r.Path)})", async ct =>
+        {
+            var outcome = await setup.UndoCommitAsync(r.Path, hash, ct);
+            await _c.CheckRepoAsync(r.Path, ct);
+            return outcome;
+        });
     }
 
     private async Task CommitAsync(RepoResult r)

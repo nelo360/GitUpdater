@@ -90,6 +90,35 @@ public sealed class RepoSetup
         return new(true, $"Commit hecho: {info}" + (count.Length > 0 ? $"\n{count}" : ""));
     }
 
+    /// <summary>
+    /// El último commit, si se puede deshacer: que no esté subido, que no sea una fusión y que no sea el primero.
+    /// Devuelve su hash y asunto, o el motivo por el que no.
+    /// </summary>
+    public async Task<(string Hash, string Subject, string? Problem)> UndoableCommitAsync(string repo, CancellationToken ct = default)
+    {
+        var head = await Git(repo, ct, "log", "-1", "--format=%H%x1f%s%x1f%P");
+        var f = head.Text.Split('\u001f');
+        if (!head.Ok || f.Length < 3) return ("", "", "Todavía no hay ningún commit.");
+        var parents = f[2].Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        var problem = parents == 0 ? "Es el primer commit: no se puede deshacer."
+            : parents > 1 ? "El último commit es una fusión: deshacerlo desde aquí no es seguro."
+            : (await Git(repo, ct, "branch", "-r", "--contains", f[0])).Text.Length > 0 ? "El último commit ya está subido al servidor: deshacerlo obligaría a forzar el push."
+            : null;
+        return (f[0], f[1], problem);
+    }
+
+    /// <summary>Deshace el último commit conservando sus cambios, que quedan preparados para volver a guardarlos.</summary>
+    public async Task<ActionOutcome> UndoCommitAsync(string repo, string hash, CancellationToken ct = default)
+    {
+        var last = await UndoableCommitAsync(repo, ct);
+        if (last.Problem is not null) return new(false, last.Problem);
+        if (last.Hash != hash) return new(false, "El último commit ha cambiado mientras tanto. Vuelve a intentarlo.");
+        var res = await Git(repo, ct, "reset", "--soft", "HEAD~1");
+        return res.Ok
+            ? new(true, $"Deshecho el commit «{last.Subject}». Sus cambios siguen en los archivos, listos para un nuevo commit.")
+            : new(false, "No se pudo deshacer:\n" + Clean(res.Message));
+    }
+
     // ── Repositorio remoto ───────────────────────────────────────────────────────
 
     /// <summary>El primer remoto configurado (nombre y dirección), o null si no tiene ninguno.</summary>
