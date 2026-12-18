@@ -69,6 +69,10 @@ public sealed class RepoResult
     /// <summary>Hay commits por subir y el remoto no ha avanzado: un push normal funcionaría.</summary>
     [JsonIgnore]
     public bool CanPush => Ahead > 0 && Behind == 0 && Branch.Length > 0 && Status is RepoStatus.UpToDate or RepoStatus.Updated;
+
+    /// <summary>El estado que se enseña: con commits sin subir no se dice «Al día», aunque no haya nada que bajar.</summary>
+    [JsonIgnore]
+    public string StateLabel => CanPush ? "Por subir" : Status.Label();
 }
 
 public static class RepoFilter

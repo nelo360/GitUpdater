@@ -444,8 +444,11 @@ public sealed class MainForm : Form
             _status.Text = "Todavía no se ha ejecutado. Pulsa «Actualizar ahora» o «Comprobar».";
             return;
         }
+        // Los que están por subir no se cuentan como «al día».
+        var toPush = rec.Items.Count(r => r.CanPush);
+        var current = rec.UpToDate - rec.Items.Count(r => r.CanPush && r.Status == RepoStatus.UpToDate);
         _status.Text = $"Última ejecución: {time:dd/MM/yyyy HH:mm} — {rec.Total} repositorios, {rec.Updated} actualizados, " +
-                       $"{rec.UpToDate} al día" + (rec.Behind > 0 ? $", {rec.Behind} por bajar" : "") +
+                       $"{current} al día" + (toPush > 0 ? $", {toPush} por subir" : "") + (rec.Behind > 0 ? $", {rec.Behind} por bajar" : "") +
                        $", {rec.Skipped} omitidos, {rec.Problems} con problemas";
     }
 
@@ -471,7 +474,7 @@ public sealed class MainForm : Form
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.Status.Label(), Shell.Shorten(r.Path), r.Branch,
+            r.StateLabel, Shell.Shorten(r.Path), r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings),
             r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
@@ -506,7 +509,7 @@ public sealed class MainForm : Form
         }
 
         var r = all[0];
-        var lines = new List<string> { r.Path, $"Estado: {r.Status.Label()}" + (r.Branch.Length > 0 ? $"   Rama: {r.Branch}" : "") };
+        var lines = new List<string> { r.Path, $"Estado: {r.StateLabel}" + (r.Branch.Length > 0 ? $"   Rama: {r.Branch}" : "") };
         if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
@@ -563,7 +566,7 @@ public sealed class MainForm : Form
         };
         foreach (var r in run.Items)
         {
-            lines.Add($"[{r.Status.Label()}] {r.Path}");
+            lines.Add($"[{r.StateLabel}] {r.Path}");
             foreach (var l in r.Detail.Split('\n', StringSplitOptions.RemoveEmptyEntries)) lines.Add("    " + l.TrimEnd('\r'));
             foreach (var w in r.Warnings) lines.Add("    ⚠ " + w);
         }

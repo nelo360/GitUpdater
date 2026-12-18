@@ -1,8 +1,9 @@
 # Cambios
 
-## Sin publicar
+## 0.1.12
 
 - Icono nuevo: una «G» que termina en flecha.
+- Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
 
 ## 0.1.12
 
