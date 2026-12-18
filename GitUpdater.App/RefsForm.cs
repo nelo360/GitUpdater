@@ -17,6 +17,7 @@ public sealed class RefsForm : Form
     private readonly Button _push = DialogKit.Btn("Subir…");
     private readonly Button _merge = DialogKit.Btn("Fusionar en la actual…");
     private readonly Button _delete = DialogKit.Btn("Borrar…");
+    private readonly Button _cleanup = DialogKit.Btn("Limpiar fusionadas…");
     private readonly Button _fetch = DialogKit.Btn("Consultar el servidor");
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
 
@@ -51,7 +52,7 @@ public sealed class RefsForm : Form
         _tabs.TabPages.Add(tagPage);
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 8, 4) };
-        bar.Controls.AddRange(new Control[] { _new, _copy, _switch, _merge, _compare, _push, _delete, _fetch });
+        bar.Controls.AddRange(new Control[] { _new, _copy, _switch, _merge, _compare, _push, _delete, _cleanup, _fetch });
         Controls.Add(_tabs);
         Controls.Add(_status);
         Controls.Add(bar);
@@ -66,6 +67,7 @@ public sealed class RefsForm : Form
         _compare.Click += async (_, _) => await CompareAsync();
         _push.Click += async (_, _) => await PushAsync();
         _delete.Click += async (_, _) => await DeleteAsync();
+        _cleanup.Click += async (_, _) => await CleanupAsync();
         _fetch.Click += (_, _) => Loading = LoadAsync(fetch: true);
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
         FormClosing += (_, e) =>
@@ -94,7 +96,8 @@ public sealed class RefsForm : Form
         var r = Selected;
         var local = r is { Remote: null };
         _new.Text = OnTags ? "Nuevo tag…" : "Nueva rama…";
-        _new.Enabled = _fetch.Enabled = !_busy;
+        _new.Enabled = _fetch.Enabled = _cleanup.Enabled = !_busy;
+        _cleanup.Visible = !OnTags;
         _copy.Enabled = !_busy && r is not null;
         _switch.Visible = _merge.Visible = _compare.Visible = !OnTags;
         _merge.Enabled = _compare.Enabled = !_busy && r is { Current: false };
@@ -221,6 +224,29 @@ public sealed class RefsForm : Form
         await LoadAsync(fetch: false);
     }
 
+    private async Task CleanupAsync()
+    {
+        var merged = await _refs.MergedBranchesAsync(_closing.Token);
+        if (IsDisposed) return;
+        if (merged.Count == 0)
+        {
+            MessageBox.Show(this, "No hay ramas locales ya fusionadas en la actual.", "GitUpdater", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var current = RefsOf(_branches).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        using var dlg = new CleanupDialog(current, merged);
+        if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Chosen.Count == 0) return;
+        var names = dlg.Chosen.Select(b => b.Name).ToList();
+        await RunAsync(async ct =>
+        {
+            var failed = new List<string>();
+            foreach (var name in names)
+                if (await _refs.DeleteBranchAsync(name, force: false, ct) is { Ok: false } no) failed.Add(no.Message);
+            var done = names.Count - failed.Count;
+            return new(failed.Count == 0, $"Borradas {done} rama(s)." + (failed.Count > 0 ? "\n" + string.Join("\n", failed) : ""));
+        });
+    }
+
     private async Task PushAsync()
     {
         if (Selected is not { Remote: null } r || DefaultRemote is not { } remote) return;
@@ -327,6 +353,35 @@ public sealed class NewRefDialog : Form
         AcceptButton = ok;
         CancelButton = cancel;
         Controls.Add(t);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
+/// <summary>Elegir qué ramas ya fusionadas se borran.</summary>
+public sealed class CleanupDialog : Form
+{
+    private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
+    private readonly List<GitRef> _branches;
+
+    public IReadOnlyList<GitRef> Chosen => _list.CheckedIndices.Cast<int>().Select(i => _branches[i]).ToList();
+
+    public CleanupDialog(string current, List<GitRef> branches)
+    {
+        _branches = branches;
+        DialogKit.Setup(this, "Limpiar ramas fusionadas", new Size(560, 360));
+        foreach (var b in branches) _list.Items.Add($"{b.Name}   ({b.Hash} {b.Subject})", true);
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
+        body.Controls.Add(_list);
+        body.Controls.Add(new Label
+        {
+            Text = $"Todos los commits de estas ramas ya están en '{current}'.\nSe borrarán las marcadas, solo en este equipo.",
+            Dock = DockStyle.Top, Height = 44,
+        });
+        var ok = DialogKit.Btn("Borrar las marcadas", DialogResult.OK);
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        AcceptButton = cancel;
+        CancelButton = cancel;
+        Controls.Add(body);
         Controls.Add(DialogKit.Buttons(cancel, ok));
     }
 }

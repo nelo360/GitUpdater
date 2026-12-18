@@ -21,6 +21,7 @@ static partial class Tests
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
         await CompareScenarios(git);
+        await CleanupScenarios(git);
         await StashScenarios(git);
         await UndoScenarios(git);
         await CloneScenarios(git);
@@ -159,6 +160,19 @@ static partial class Tests
         var items = await news.ReadAsync(new[] { local, Path.Combine(_base, "no-existe") }, lastWeek);
         Check("enseña lo que ha llegado", items.Count == 1 && items[0].Commit.Subject == "llega hoy" && items[0].Repo == local, items.Count.ToString());
         Check("y no lo anterior a la fecha pedida", (await news.ReadAsync(new[] { local }, DateTime.Now.AddMinutes(5))).Count == 0);
+    }
+
+    static async Task CleanupScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nLimpiar ramas fusionadas");
+        var repo = WorkRepo("limpiar");
+        G(repo, "branch", "vieja");
+        G(repo, "branch", "develop");
+        G(repo, "switch", "-q", "-c", "pendiente");
+        Commit(repo, "p.txt", "p\n", "sin fusionar");
+        G(repo, "switch", "-q", "main");
+        var merged = await new RefManager(git, repo).MergedBranchesAsync();
+        Check("solo ofrece las fusionadas que no son principales", merged.Select(b => b.Name).SequenceEqual(new[] { "vieja" }), string.Join(",", merged.Select(b => b.Name)));
     }
 
     static async Task DiffScenarios(GitRunner git)

@@ -112,6 +112,9 @@ Botón derecho → **Ramas y tags…**: crear, **clonar** (una rama o un tag nue
 del servidor, que queda enlazada), borrar, subir y cambiar de rama. Borrar pide confirmación; una rama con commits sin
 fusionar pide una segunda, y borrar del servidor se avisa aparte. La rama actual no se puede borrar.
 
+**Limpiar fusionadas…** lista las ramas locales que ya están enteras en la actual (nunca `main`, `master` ni `develop`) y
+borra las que marques.
+
 **Fusionar en la actual…** simula antes la fusión: si habría conflictos, dice en qué archivos y no toca nada.
 **Comparar…** enseña qué commits tiene cada rama y no la otra, con sus cambios, y permite **traer un commit suelto**
 (cherry-pick) a la rama actual.

@@ -115,6 +115,20 @@ public sealed class RefManager
         return new(false, "No se pudo borrar la rama:\n" + res.Message);
     }
 
+    /// <summary>
+    /// Ramas locales cuyos commits ya están todos en la actual y que, por tanto, sobran.
+    /// Nunca incluye la actual ni las principales.
+    /// </summary>
+    public async Task<List<GitRef>> MergedBranchesAsync(CancellationToken ct = default)
+    {
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "main", "master", "develop" };
+        var head = await Git(ct, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD");
+        if (head.Ok) keep.Add(head.Text[(head.Text.IndexOf('/') + 1)..]); // la principal del servidor, se llame como se llame
+        return (await ReadAsync(ct, "--merged=HEAD", "refs/heads"))
+            .Select(f => Make(f, f[0]["refs/heads/".Length..], null))
+            .Where(b => !b.Current && !keep.Contains(b.Name)).ToList();
+    }
+
     public async Task<RefOutcome> DeleteRemoteBranchAsync(string remote, string name, CancellationToken ct = default) =>
         Done(await Git(ct, "push", remote, "--delete", $"refs/heads/{name}"), $"Borrada la rama '{name}' de {remote}.", "No se pudo borrar la rama del servidor");
 
