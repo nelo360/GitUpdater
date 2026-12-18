@@ -7,7 +7,7 @@ public sealed record PendingWork(string Repo, int Unpushed, int Changes);
 
 /// <summary>
 /// Busca commits sin subir y cambios sin guardar mirando solo en este equipo (sin consultar servidores),
-/// con un tiempo máximo: se usa al apagar, cuando Windows no espera mucho.
+/// con un tiempo máximo. No sirve durante el apagado (ver <see cref="PendingMonitor"/>).
 /// </summary>
 public static class PendingCheck
 {
@@ -23,14 +23,14 @@ public static class PendingCheck
 
                 // Commits de cualquier rama local que no están en ninguna remota. Sin remoto no hay dónde subirlos.
                 var unpushed = 0;
-                if ((await git.RunAsync(repo, new[] { "remote" }, ct).ConfigureAwait(false)).Text.Length > 0)
+                if ((await git.RunAsync(repo, new[] { "remote" }, ct, silent: true).ConfigureAwait(false)).Text.Length > 0)
                 {
-                    var count = await git.RunAsync(repo, new[] { "rev-list", "--count", "--branches", "--not", "--remotes" }, ct).ConfigureAwait(false);
+                    var count = await git.RunAsync(repo, new[] { "rev-list", "--count", "--branches", "--not", "--remotes" }, ct, silent: true).ConfigureAwait(false);
                     if (count.Ok) int.TryParse(count.Text, out unpushed);
                 }
 
                 var changes = includeChanges
-                    ? (await git.RunAsync(repo, new[] { "status", "--porcelain" }, ct).ConfigureAwait(false)) is { Ok: true } s ? s.Lines.Count : 0
+                    ? (await git.RunAsync(repo, new[] { "--no-optional-locks", "status", "--porcelain" }, ct, silent: true).ConfigureAwait(false)) is { Ok: true } s ? s.Lines.Count : 0
                     : 0;
 
                 if (unpushed > 0 || changes > 0) found.Add(new PendingWork(repo, unpushed, changes));

@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.9
+
+- Corregido: al apagar salía un error de git.exe y no se avisaba. Ahora lo pendiente se calcula de antemano.
+
 ## 0.1.8
 
 - Menos fallos de «faltan las credenciales»: primero se consulta un repositorio de cada servidor.

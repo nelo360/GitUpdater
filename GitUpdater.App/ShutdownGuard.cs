@@ -13,6 +13,7 @@ public sealed class ShutdownGuard : Form
     private const int WmQueryEndSession = 0x0011, WmEndSession = 0x0016;
 
     private readonly AppController _c;
+    private readonly PendingMonitor _monitor;
     private readonly Action _openMain;
     private readonly Label _title = new() { Dock = DockStyle.Top, Height = 44, Padding = new Padding(12, 10, 12, 0) };
     private readonly ListView _list = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true };
@@ -27,6 +28,11 @@ public sealed class ShutdownGuard : Form
     {
         _c = controller;
         _openMain = openMain;
+        _monitor = new PendingMonitor(() => _c.Git);
+        _c.ResultsChanged += OnChanged;
+        _c.SettingsChanged += OnChanged;
+        _c.RunFinished += OnRunFinished;
+        Configure();
         Text = "GitUpdater — pendiente antes de apagar";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
@@ -45,6 +51,31 @@ public sealed class ShutdownGuard : Form
         Controls.Add(DialogKit.Buttons(close, open));
 
         _ = Handle; // la ventana tiene que existir, aunque oculta, para recibir el aviso de Windows
+    }
+
+    /// <summary>Revisa ahora mismo, sin esperar al siguiente turno.</summary>
+    public Task RefreshAsync()
+    {
+        Configure();
+        return _monitor.RefreshAsync();
+    }
+
+    private void Configure() =>
+        _monitor.Configure(_c.Results.Select(r => r.Path), _c.Settings.WarnOnShutdown, _c.Settings.ShutdownIncludesChanges);
+
+    private void OnChanged(object? sender, EventArgs e) => Configure();
+    private void OnRunFinished(object? sender, RunReport e) => Configure();
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            _c.ResultsChanged -= OnChanged;
+            _c.SettingsChanged -= OnChanged;
+            _c.RunFinished -= OnRunFinished;
+            _monitor.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     private void Dismiss()
@@ -71,7 +102,11 @@ public sealed class ShutdownGuard : Form
             m.Result = HasPending() ? IntPtr.Zero : 1; // 0 = «todavía no»
             return;
         }
-        if (m.Msg == WmEndSession && m.WParam == IntPtr.Zero) ShutdownBlockReasonDestroy(Handle); // se canceló el apagado
+        if (m.Msg == WmEndSession && m.WParam == IntPtr.Zero) // se canceló el apagado
+        {
+            ShutdownBlockReasonDestroy(Handle);
+            _monitor.Resume();
+        }
         base.WndProc(ref m);
     }
 
@@ -79,12 +114,10 @@ public sealed class ShutdownGuard : Form
     {
         try
         {
-            if (!_c.Settings.WarnOnShutdown || _c.Git is not { } git) return false;
-            var repos = _c.Results.Select(r => r.Path).ToList();
-            var includeChanges = _c.Settings.ShutdownIncludesChanges;
-            // Se espera aquí mismo: Windows necesita la respuesta al volver de este mensaje.
-            var pending = Task.Run(() => PendingCheck.RunAsync(git, repos, includeChanges, TimeSpan.FromSeconds(3.5))).GetAwaiter().GetResult();
-            if (pending.Count == 0) return false;
+            // Aquí no se puede lanzar git (Windows ya no deja arrancar programas): se usa lo ya calculado.
+            _monitor.Freeze();
+            var pending = _monitor.Current;
+            if (!_c.Settings.WarnOnShutdown || pending.Count == 0) return false;
 
             var reason = PendingCheck.Reason(pending);
             _title.Text = reason + "\nPuedes cancelar el apagado para revisarlo.";

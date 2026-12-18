@@ -80,7 +80,7 @@ public sealed class GitRunner
     /// </param>
     /// <param name="stdin">Texto que se envía a la entrada de git (lo usa «git credential»).</param>
     public async Task<GitResult> RunAsync(string repo, IEnumerable<string> args, CancellationToken ct = default,
-        TimeSpan? timeout = null, bool interactive = false, string? stdin = null)
+        TimeSpan? timeout = null, bool interactive = false, string? stdin = null, bool silent = false)
     {
         var psi = new ProcessStartInfo(Executable)
         {
@@ -119,14 +119,15 @@ public sealed class GitRunner
         const int MaxOutputLines = 40;
         var shown = 0;
         var hidden = 0;
-        var secret = argList.Contains("credential") || argList.Contains("credential-store"); // su salida puede llevar contraseñas: no se registra
+        var secret = silent || argList.Contains("credential") || argList.Contains("credential-store"); // su salida puede llevar contraseñas: no se registra
+        void Log(LogLevel l, string text) { if (!silent) ActivityLog.Write(l, source, text); } // las revisiones de fondo no llenan el registro
         void LogLine(string text)
         {
             if (secret) return;
             if (Interlocked.Increment(ref shown) <= MaxOutputLines) ActivityLog.Write(level(LogLevel.Output), source, text);
             else Interlocked.Increment(ref hidden);
         }
-        ActivityLog.Write(level(LogLevel.Command), source, "$ git " + string.Join(' ', argList.Select(Quote)));
+        Log(level(LogLevel.Command), "$ git " + string.Join(' ', argList.Select(Quote)));
         var clock = Stopwatch.StartNew();
 
         using var p = new Process { StartInfo = psi };
@@ -160,17 +161,17 @@ public sealed class GitRunner
             try { p.Kill(entireProcessTree: true); } catch { /* ya había terminado */ }
             if (ct.IsCancellationRequested)
             {
-                ActivityLog.Write(level(LogLevel.Warning), source, "⊘ cancelado");
+                Log(level(LogLevel.Warning), "⊘ cancelado");
                 throw;
             }
-            ActivityLog.Write(level(LogLevel.Error), source, $"✗ tiempo de espera agotado ({clock.Elapsed.TotalSeconds:0} s): git no respondió");
+            Log(level(LogLevel.Error), $"✗ tiempo de espera agotado ({clock.Elapsed.TotalSeconds:0} s): git no respondió");
             return new GitResult(-1, "", "Tiempo de espera agotado: git no respondió.");
         }
 
         p.WaitForExit(); // vacía los últimos datos pendientes de las salidas
-        if (hidden > 0) ActivityLog.Write(level(LogLevel.Output), source, $"… {hidden} líneas más");
+        if (hidden > 0) Log(level(LogLevel.Output), $"… {hidden} líneas más");
         var seconds = clock.Elapsed.TotalSeconds;
-        ActivityLog.Write(p.ExitCode == 0 ? level(LogLevel.Success) : level(LogLevel.Error), source,
+        Log(p.ExitCode == 0 ? level(LogLevel.Success) : level(LogLevel.Error),
             p.ExitCode == 0 ? $"✓ listo ({seconds:0.0} s)" : $"✗ código {p.ExitCode} ({seconds:0.0} s)");
         lock (gate) return new GitResult(p.ExitCode, stdout.ToString(), all.ToString());
     }

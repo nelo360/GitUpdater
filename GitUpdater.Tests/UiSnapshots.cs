@@ -213,10 +213,13 @@ static class UiSnapshots
         {
             var saved = controller.Results.ToList();
             controller.Results.Clear();
+            guard.RefreshAsync().GetAwaiter().GetResult();
             var free = SendMessage(guard.Handle, 0x0011, IntPtr.Zero, IntPtr.Zero) == 1;
             Tests.Git(copy, "-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "commit", "-q", "--allow-empty", "-m", "Sin subir");
             controller.Results.Add(new RepoResult { Path = copy });
             controller.Settings.ShutdownIncludesChanges = true;
+            SendMessage(guard.Handle, 0x0016, IntPtr.Zero, IntPtr.Zero);
+            guard.RefreshAsync().GetAwaiter().GetResult();
             var blocked = SendMessage(guard.Handle, 0x0011, IntPtr.Zero, IntPtr.Zero) == 0 && guard.Visible;
             Console.WriteLine($"Apagado -> sin pendientes deja apagar: {free}; con pendientes lo detiene: {blocked}");
             guard.Location = new Point(-4000, 100);

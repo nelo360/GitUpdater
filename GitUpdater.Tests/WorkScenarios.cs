@@ -18,6 +18,7 @@ static partial class Tests
         SearchScenarios();
         await ProtocolScenarios(git);
         await PendingScenarios(git);
+        await MonitorScenarios(git);
         await NewsScenarios(git);
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
@@ -218,6 +219,33 @@ static partial class Tests
         Check("si la dirección nueva falla no se cambia", !bad.Ok && (await setup.GetRemoteAsync(repo))?.Url == new Uri(origin).AbsoluteUri);
         var good = await setup.ChangeRemoteAsync(repo, "origin", origin);
         Check("si responde, se cambia", good.Ok && (await setup.GetRemoteAsync(repo))?.Url == origin, good.Message);
+    }
+
+    static async Task MonitorScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nVigilar lo pendiente");
+        var origin = WorkRepo("vigilar-origen");
+        var repo = Path.Combine(_base, "vigilar");
+        G(_base, "clone", "-q", new Uri(origin).AbsoluteUri, repo);
+        G(repo, "config", "user.name", "Test");
+        G(repo, "config", "user.email", "test@example.invalid");
+
+        using var monitor = new PendingMonitor(() => git);
+        monitor.Configure(new[] { repo }, enabled: true, includeChanges: false);
+        await monitor.RefreshAsync();
+        Check("al principio no hay nada", monitor.Current.Count == 0);
+
+        Commit(repo, "n.txt", "n\n", "recién hecho");
+        for (var i = 0; i < 100 && monitor.Current.Count == 0; i++) await Task.Delay(100);
+        Check("un commit se detecta solo, sin esperar al turno de cada minuto", monitor.Current.Count == 1);
+
+        monitor.Freeze();
+        G(repo, "push", "-q", "origin", "HEAD:subida");
+        await monitor.RefreshAsync();
+        Check("durante el apagado no vuelve a ejecutar git y conserva lo último", monitor.Current.Count == 1);
+        monitor.Resume();
+        for (var i = 0; i < 100 && monitor.Current.Count > 0; i++) await Task.Delay(100);
+        Check("si se cancela el apagado, se pone al día", monitor.Current.Count == 0);
     }
 
     static async Task DiffScenarios(GitRunner git)
