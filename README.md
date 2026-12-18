@@ -76,6 +76,11 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 **Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
 (y el README) a `%AppData%\GitUpdater\explorar`, donde se borra a los 14 días sin usarse.
 
+### Ver los cambios
+
+En **Hacer commit…**, el botón *Ver cambios…* enseña línea a línea lo que vas a guardar. En el historial, doble clic
+en un commit (o *Ver cambios del commit*) enseña lo que cambió.
+
 ### Ramas y tags
 
 Botón derecho → **Ramas y tags…**: crear, **clonar** (una rama o un tag nuevo a partir de otro, o traer a local una rama

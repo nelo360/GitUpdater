@@ -357,7 +357,7 @@ public sealed class CommitDialog : Form
     public string Message => _message.Text.Trim();
     public bool StageAll => _all.Checked;
 
-    public CommitDialog(string repoPath, IReadOnlyList<string> changes)
+    public CommitDialog(string repoPath, IReadOnlyList<string> changes, DiffReader? diffs = null)
     {
         DialogKit.Setup(this, "Hacer commit", new Size(640, 520));
         FormBorderStyle = FormBorderStyle.Sizable;
@@ -389,9 +389,12 @@ public sealed class CommitDialog : Form
             DialogResult = DialogResult.OK;
         };
         CancelButton = cancel;
+        var view = DialogKit.Btn("Ver cambios…");
+        view.Enabled = diffs is not null && changes.Count > 0;
+        view.Click += async (_, _) => await DiffForm.ShowAsync(this, "Cambios sin guardar", () => diffs!.WorkingAsync());
         Shown += (_, _) => { files.SelectionLength = 0; _message.Focus(); };
         Controls.Add(split);
-        Controls.Add(DialogKit.Buttons(cancel, ok));
+        Controls.Add(DialogKit.Buttons(cancel, ok, view));
     }
 }
 

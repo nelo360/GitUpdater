@@ -178,7 +178,7 @@ public static class MarkdownRtf
 
     private static string Text(string s) => Escape(WebUtility.HtmlDecode(s));
 
-    private static string Escape(string s)
+    internal static string Escape(string s)
     {
         var b = new StringBuilder(s.Length);
         foreach (var c in s)

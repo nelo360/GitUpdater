@@ -10,6 +10,7 @@ public sealed class BrowseForm : Form
 
     private readonly ComboBox _branch = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Button _refresh = new() { Text = "Consultar el servidor", AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
+    private readonly Button _changes = new() { Text = "Ver cambios del commit", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
     private readonly TextBox _search = new() { Width = 260, PlaceholderText = "Buscar en mensaje, autor o hash…" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly RichTextBox _readme = new() { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = true };
@@ -54,6 +55,7 @@ public sealed class BrowseForm : Form
         var searchBar = new Panel { Dock = DockStyle.Top, Height = 32, Padding = new Padding(4) };
         _search.Dock = DockStyle.Left;
         searchBar.Controls.Add(_search);
+        searchBar.Controls.Add(_changes);
         _historyPage.Controls.Add(split);
         _historyPage.Controls.Add(searchBar);
         _historyPage.HandleCreated += (_, _) => split.SplitterDistance = Math.Max(100, split.Height * 3 / 5);
@@ -70,6 +72,8 @@ public sealed class BrowseForm : Form
         _search.TextChanged += (_, _) => Filter();
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(_shown[e.ItemIndex]);
         _list.SelectedIndexChanged += async (_, _) => { if (_list.SelectedIndices.Count > 0) await ShowCommitAsync(_shown[_list.SelectedIndices[0]].Hash); };
+        _changes.Click += async (_, _) => await ShowChangesAsync();
+        _list.DoubleClick += async (_, _) => await ShowChangesAsync();
         _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(200, _list.ClientSize.Width - 130 - 160 - 80);
         _readme.LinkClicked += (_, e) => OpenLink(e.LinkText);
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
@@ -188,6 +192,17 @@ public sealed class BrowseForm : Form
             var text = await _repo.CommitDetailAsync(hash, _closing.Token);
             if (IsDisposed || hash != _detailHash) return;
             _detail.Text = text.ReplaceLineEndings(Environment.NewLine);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ShowChangesAsync()
+    {
+        if (_list.SelectedIndices.Count == 0) return;
+        var commit = _shown[_list.SelectedIndices[0]];
+        try
+        {
+            await DiffForm.ShowAsync(this, $"{commit.ShortHash} — {commit.Subject}", () => _repo.Diffs.CommitAsync(commit.Hash, _closing.Token));
         }
         catch (OperationCanceledException) { }
     }

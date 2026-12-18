@@ -658,7 +658,7 @@ public sealed class MainForm : Form
     private async Task CommitAsync(RepoResult r)
     {
         var changes = await _c.ChangesAsync(r.Path);
-        using var dlg = new CommitDialog(r.Path, changes);
+        using var dlg = new CommitDialog(r.Path, changes, _c.Git is { } git ? new DiffReader(git, r.Path) : null);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         await RunActionAsync($"Hacer commit ({Shell.Shorten(r.Path)})", ct => _c.CommitAsync(r.Path, dlg.Message, dlg.StageAll, ct));
     }
