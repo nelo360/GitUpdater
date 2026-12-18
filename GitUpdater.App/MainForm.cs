@@ -322,7 +322,7 @@ public sealed class MainForm : Form
 
     private void WireEvents()
     {
-        _run.Click += async (_, _) => await _c.RunAsync("manual");
+        _run.Click += async (_, _) => await UpdateAndOfferPushAsync();
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _newRepo.Click += async (_, _) => await NewRepoAsync();
@@ -443,6 +443,8 @@ public sealed class MainForm : Form
     {
         var selected = SelectedAll().Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _grid.Rows.Clear();
+        var pending = _c.Results.Count(r => r.CanPush);
+        _pushAll.Text = pending > 0 ? $"Subir pendientes ({pending})…" : "Subir pendientes…";
         foreach (var r in _c.Results.Where(Passes).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)) AddRow(r);
 
         foreach (DataGridViewRow row in _grid.Rows)
@@ -461,15 +463,12 @@ public sealed class MainForm : Form
             r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
         var row = _grid.Rows[i];
         row.Tag = r;
-        row.DefaultCellStyle.BackColor = r.Status switch
+        if (_c.Settings.ColorRows)
         {
-            RepoStatus.Updated => Color.FromArgb(230, 244, 234),
-            RepoStatus.Behind => Color.FromArgb(227, 240, 253),
-            RepoStatus.Skipped => Color.FromArgb(243, 243, 243),
-            RepoStatus.Diverged => Color.FromArgb(255, 244, 214),
-            RepoStatus.Conflict or RepoStatus.Error => Color.FromArgb(253, 227, 225),
-            _ => SystemColors.Window,
-        };
+            var color = ColorTranslator.FromHtml(RowColors.Of(_c.Settings.StatusColors, RowColors.KeyFor(r)));
+            row.DefaultCellStyle.BackColor = color;
+            row.DefaultCellStyle.ForeColor = Shell.TextOn(color);
+        }
         row.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
         row.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
     }
@@ -707,6 +706,19 @@ public sealed class MainForm : Form
     }
 
     /// <summary>
+    /// «Actualizar ahora»: hace el pull y, si quedan commits sin subir, enseña la lista para subirlos.
+    /// Solo aquí: las ejecuciones automáticas y las de la bandeja no abren nada.
+    /// </summary>
+    private async Task UpdateAndOfferPushAsync()
+    {
+        var previous = _c.LastRunTime;
+        await _c.RunAsync("manual");
+        if (_c.LastRunTime == previous) return; // cancelada, fallida o sin git
+        if (!Visible || WindowState == FormWindowState.Minimized || !CanFocus || IsBusy) return;
+        if (_c.Results.Any(r => r.CanPush)) await PushAsync(_c.Results);
+    }
+
+    /// <summary>
     /// «Subir todo lo pendiente» de la bandeja: primero consulta los servidores, para no fiarse de una
     /// ejecución antigua, y después enseña qué se va a subir.
     /// </summary>
@@ -922,6 +934,8 @@ public sealed class MainForm : Form
     {
         if (_c.IsRunning || IsBusy || !CanFocus) return;
         using var dlg = new SettingsForm(_c.Settings.Clone(), _c);
-        if (dlg.ShowDialog(this) == DialogResult.OK) _c.ApplySettings(dlg.Result);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        _c.ApplySettings(dlg.Result);
+        ReloadGrid(); // pueden haber cambiado los colores
     }
 }

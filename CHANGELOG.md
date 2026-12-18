@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.1.11
+
+- «Actualizar ahora» enseña al terminar lo que queda por subir, y el botón «Subir pendientes» indica cuántos hay.
+- Colores por estado configurables en Ajustes > Colores.
+
 ## 0.1.10
 
 - Clonar desde una dirección HTTPS o SSH (Repositorio > Clonar…).

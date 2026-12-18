@@ -6,6 +6,9 @@ namespace GitUpdater.App;
 /// <summary>Abrir carpetas, terminales y editores desde la tabla de repositorios.</summary>
 public static class Shell
 {
+    /// <summary>Texto negro o blanco, el que se lea mejor sobre ese fondo.</summary>
+    public static Color TextOn(Color back) => back.R * 299 + back.G * 587 + back.B * 114 > 128_000 ? Color.Black : Color.White;
+
     public static void OpenFolder(string path)
     {
         var psi = new ProcessStartInfo("explorer.exe") { UseShellExecute = false };

@@ -24,6 +24,9 @@ public sealed class SettingsForm : Form
     private readonly ComboBox _notify = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
 
+    private readonly CheckBox _colorRows = new() { Text = "Colorear las filas de la lista según su estado", AutoSize = true };
+    private readonly Dictionary<string, Button> _colors = new();
+
     // Cuenta de git (se aplica al momento, no con el botón Guardar: son ajustes de git, no de GitUpdater)
     private readonly Label _accountStatus = new() { AutoSize = true, MaximumSize = new Size(540, 0) };
     private readonly TextBox _userName = new() { Dock = DockStyle.Fill, Enabled = false };
@@ -73,6 +76,7 @@ public sealed class SettingsForm : Form
         tabs.TabPages.Add(BuildRunTab());
         tabs.TabPages.Add(BuildAccountTab());
         tabs.TabPages.Add(BuildAdvancedTab());
+        tabs.TabPages.Add(BuildColorsTab());
         root.Controls.Add(tabs, 0, 0);
 
         var ok = new Button { Text = "Guardar", DialogResult = DialogResult.OK, AutoSize = true, Padding = new Padding(10, 2, 10, 2) };
@@ -267,6 +271,44 @@ public sealed class SettingsForm : Form
         return page;
     }
 
+    private TabPage BuildColorsTab()
+    {
+        var page = new TabPage("Colores") { Padding = new Padding(10) };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        page.Controls.Add(flow);
+        flow.Controls.Add(_colorRows);
+        flow.Controls.Add(Hint("Pulsa un color para cambiarlo."));
+
+        var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 6, 0, 8) };
+        foreach (var color in RowColors.All)
+        {
+            var swatch = new Button { Text = "Repositorio de ejemplo", Width = 220, Height = 30, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false };
+            swatch.Click += (_, _) =>
+            {
+                using var dlg = new ColorDialog { Color = swatch.BackColor, FullOpen = true };
+                if (dlg.ShowDialog(this) == DialogResult.OK) SetSwatch(swatch, dlg.Color);
+            };
+            _colors[color.Key] = swatch;
+            table.Controls.Add(new Label { Text = color.Label, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 16, 0) });
+            table.Controls.Add(swatch);
+        }
+        flow.Controls.Add(table);
+
+        var reset = new Button { Text = "Restaurar los colores de serie", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+        reset.Click += (_, _) => { foreach (var c in RowColors.All) SetSwatch(_colors[c.Key], ColorTranslator.FromHtml(c.Default)); };
+        flow.Controls.Add(reset);
+        _colorRows.CheckedChanged += (_, _) => table.Enabled = reset.Enabled = _colorRows.Checked;
+        return page;
+    }
+
+    private static void SetSwatch(Button swatch, Color color)
+    {
+        swatch.BackColor = color;
+        swatch.ForeColor = Shell.TextOn(color);
+    }
+
+    private static string Hex(Color c) => $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+
     private static TableLayoutPanel NewTable(TabPage page)
     {
         var t = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
@@ -420,6 +462,8 @@ public sealed class SettingsForm : Form
         _shutdownChanges.Checked = _s.ShutdownIncludesChanges;
         _shutdownChanges.Enabled = _s.WarnOnShutdown;
         _threshold.Value = Math.Clamp(_s.DirtyWarningThreshold, 1, 100000);
+        _colorRows.Checked = _s.ColorRows;
+        foreach (var (key, swatch) in _colors) SetSwatch(swatch, ColorTranslator.FromHtml(RowColors.Of(_s.StatusColors, key)));
     }
 
     private bool FromForm()
@@ -451,6 +495,10 @@ public sealed class SettingsForm : Form
         _s.WarnOnShutdown = _warnShutdown.Checked;
         _s.ShutdownIncludesChanges = _shutdownChanges.Checked;
         _s.DirtyWarningThreshold = (int)_threshold.Value;
+        _s.ColorRows = _colorRows.Checked;
+        // Solo se guardan los cambiados, para que los demás sigan al color de serie.
+        _s.StatusColors = RowColors.All.Where(c => !Hex(_colors[c.Key].BackColor).Equals(c.Default, StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(c => c.Key, c => Hex(_colors[c.Key].BackColor));
         return true;
     }
 }

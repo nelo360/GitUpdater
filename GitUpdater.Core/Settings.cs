@@ -40,6 +40,12 @@ public sealed class AppSettings
 
     public RemoteProtocol Protocol { get; set; } = RemoteProtocol.Any;
 
+    /// <summary>Colorear las filas de la lista según el estado.</summary>
+    public bool ColorRows { get; set; } = true;
+
+    /// <summary>Colores cambiados por el usuario (estado → «#RRGGBB»); los demás usan el de serie.</summary>
+    public Dictionary<string, string> StatusColors { get; set; } = new();
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -80,6 +86,8 @@ public sealed class AppSettings
         WarnOnShutdown = WarnOnShutdown,
         ShutdownIncludesChanges = ShutdownIncludesChanges,
         Protocol = Protocol,
+        ColorRows = ColorRows,
+        StatusColors = new Dictionary<string, string>(StatusColors),
         DirtyWarningThreshold = DirtyWarningThreshold,
         Parallelism = Parallelism,
     };

@@ -17,6 +17,10 @@ GitUpdater actualiza todos tus repositorios a la vez y te avisa de los que neces
 - **Error:** fallo de red, de credenciales o cambios sin guardar que se perderían.
 - **Omitido:** sin remoto, sin rama remota o sin commits.
 
+Las filas se colorean según el estado. Los colores se cambian o se quitan en **Herramientas > Ajustes > Colores**.
+
+Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista para subirlos; puedes cancelar.
+
 ## Acciones sobre un repositorio
 
 Haz clic con el **botón derecho** sobre la fila:
