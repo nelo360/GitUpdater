@@ -1,6 +1,7 @@
 # Genera las dos versiones de GitUpdater en la carpeta dist:
 #   GitUpdater.exe        autocontenido (~47 MB): lleva .NET dentro y funciona en cualquier Windows de 64 bits.
 #   GitUpdater-Light.exe  ligero (~1-2 MB): si el equipo no tiene .NET 10, ofrece descargarlo e instalarlo (con firma verificada).
+#   GitUpdater-Setup-x.y.z.exe  instalador (solo si está Inno Setup 6); instala la versión autocontenida.
 # Uso:  .\publicar.ps1
 #       .\publicar.ps1 -Salida C:\otra\carpeta
 # Si GitUpdater está abierto desde dist, ciérralo antes (Windows no deja sobrescribir un exe en marcha).
@@ -44,6 +45,25 @@ try {
         try { Copy-Item $par[0] $destino -Force }
         catch { throw "No se pudo escribir $destino. ¿Está abierto? Ciérralo (icono de la bandeja > Salir) y vuelve a ejecutar." }
         '{0}  ({1:N1} MB)' -f $destino, ((Get-Item $destino).Length / 1MB)
+    }
+
+    # 3) Instalador, si Inno Setup está en el equipo
+    $iscc = @(
+        (Get-Command ISCC.exe -ErrorAction SilentlyContinue).Source
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+    ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+    if (-not $iscc) {
+        Write-Warning 'No se ha generado el instalador: falta Inno Setup 6 (https://jrsoftware.org/isdl.php).'
+    }
+    else {
+        $version = ([xml](Get-Content 'GitUpdater.App\GitUpdater.App.csproj' -Raw)).Project.PropertyGroup.Version
+        $destino = (Resolve-Path $Salida).Path
+        & $iscc /Qp "/DVersion=$version" "/DDist=$destino" 'instalador\GitUpdater.iss'
+        if ($LASTEXITCODE -ne 0) { throw 'La creación del instalador ha fallado.' }
+        $setup = Join-Path $destino "GitUpdater-Setup-$version.exe"
+        '{0}  ({1:N1} MB)' -f $setup, ((Get-Item $setup).Length / 1MB)
     }
 }
 finally {

@@ -3,6 +3,12 @@
 Aplicación de bandeja para Windows que hace `git pull` en todos tus repositorios, te dice cuáles tienen commits
 por subir y te deja subirlos, todo con un resumen de lo que ha pasado.
 
+## Instalar
+
+`GitUpdater-Setup-x.y.z.exe` instala para el usuario actual en `%LocalAppData%\Programs\GitUpdater` (sin permisos de
+administrador), con acceso en el menú Inicio. Se desinstala desde Windows, que quita también el arranque automático y
+conserva los ajustes. Para actualizar, ejecuta el instalador nuevo. Como no está firmado, SmartScreen puede avisar.
+
 ## Qué versión usar
 
 | Archivo | Tamaño | Cuándo |
@@ -135,7 +141,7 @@ Administrador de credenciales de Windows. Con SSH no hace falta nada: se usan tu
 ## Compilar
 
 ```powershell
-.\publicar.ps1                          # dist\GitUpdater.exe y dist\GitUpdater-Light.exe
+.\publicar.ps1                          # dist\GitUpdater.exe, GitUpdater-Light.exe y el instalador (con Inno Setup 6)
 dotnet run --project GitUpdater.Tests   # pruebas con repositorios git reales en una carpeta temporal
 ```
 
