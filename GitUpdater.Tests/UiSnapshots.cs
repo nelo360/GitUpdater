@@ -208,6 +208,25 @@ static class UiSnapshots
             Pump();
             Save(help, Path.Combine(outDir, "26-informacion.png"));
         }
+        // El aviso al apagar, enviando a la ventana el mismo mensaje que manda Windows
+        using (var guard = new ShutdownGuard(controller, () => { }))
+        {
+            var saved = controller.Results.ToList();
+            controller.Results.Clear();
+            var free = SendMessage(guard.Handle, 0x0011, IntPtr.Zero, IntPtr.Zero) == 1;
+            Tests.Git(copy, "-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "commit", "-q", "--allow-empty", "-m", "Sin subir");
+            controller.Results.Add(new RepoResult { Path = copy });
+            controller.Settings.ShutdownIncludesChanges = true;
+            var blocked = SendMessage(guard.Handle, 0x0011, IntPtr.Zero, IntPtr.Zero) == 0 && guard.Visible;
+            Console.WriteLine($"Apagado -> sin pendientes deja apagar: {free}; con pendientes lo detiene: {blocked}");
+            guard.Location = new Point(-4000, 100);
+            Pump();
+            Save(guard, Path.Combine(outDir, "27-apagar.png"));
+            SendMessage(guard.Handle, 0x0016, IntPtr.Zero, IntPtr.Zero);
+            controller.Settings.ShutdownIncludesChanges = false;
+            controller.Results.Clear();
+            controller.Results.AddRange(saved);
+        }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
@@ -256,6 +275,9 @@ static class UiSnapshots
         f.Show();
         Pump();
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     static void Pump()
     {

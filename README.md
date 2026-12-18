@@ -61,6 +61,11 @@ Se recuerdan el tamaño de la ventana y el orden y ancho de las columnas.
 
 El cuadro **Buscar** (`Ctrl+F`, `Esc` lo vacía) filtra la lista por nombre, carpeta o rama.
 
+### Al apagar
+
+Con la aplicación en la bandeja, si quedan commits sin subir en los repositorios de la lista, detiene el apagado o el
+cierre de sesión y los enseña (opcionalmente, también los cambios sin commit). No sube nada.
+
 ### Subir (push)
 
 **Subir pendientes…** lista los repositorios con commits sin subir y qué commits son; marcas uno o varios y los sube.

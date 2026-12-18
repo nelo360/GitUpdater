@@ -31,6 +31,10 @@ public sealed class AppSettings
 
     public NotifyMode Notify { get; set; } = NotifyMode.OnProblems;
 
+    /// <summary>Al apagar, avisar si quedan commits sin subir (y, si se pide, también cambios sin commit).</summary>
+    public bool WarnOnShutdown { get; set; } = true;
+    public bool ShutdownIncludesChanges { get; set; }
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -65,6 +69,8 @@ public sealed class AppSettings
         RunOnStart = RunOnStart,
         IntervalHours = IntervalHours,
         Notify = Notify,
+        WarnOnShutdown = WarnOnShutdown,
+        ShutdownIncludesChanges = ShutdownIncludesChanges,
         DirtyWarningThreshold = DirtyWarningThreshold,
         Parallelism = Parallelism,
     };

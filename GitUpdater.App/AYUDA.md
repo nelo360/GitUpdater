@@ -35,6 +35,12 @@ Haz clic con el **botón derecho** sobre la fila:
 - **Novedades:** lo que ha llegado a todos tus repositorios.
 - **Consola:** cada comando de git y su resultado.
 
+## Al apagar el PC
+
+Si GitUpdater está en la bandeja y quedan commits sin subir, detiene el apagado y enseña cuáles. En la pantalla de Windows puedes apagar de todos modos o cancelar. No sube nada por su cuenta. Se configura en **Ajustes > Cuándo ejecutar**.
+
+Solo revisa los repositorios de la lista, sin consultar los servidores. No actúa al suspender ni en un apagado forzado.
+
 ## Atajos
 
 - `F1`: esta ayuda.

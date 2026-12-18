@@ -10,6 +10,7 @@ public sealed class TrayContext : ApplicationContext
     private readonly System.Windows.Forms.Timer _interval = new();
     private readonly System.Windows.Forms.Timer _startTimer = new();
     private readonly TrayMenu _menu;
+    private readonly ShutdownGuard _guard;
     private MainForm? _form;
     private bool _exiting;
 
@@ -41,6 +42,7 @@ public sealed class TrayContext : ApplicationContext
             _icon.ShowBalloonTip(8000, "GitUpdater", msg, ToolTipIcon.Warning);
         };
 
+        _guard = new ShutdownGuard(_c, ShowWindow);
         ApplySchedule(firstTime: true, background);
         SetTooltip();
         if (!background) ShowWindow();
@@ -146,6 +148,7 @@ public sealed class TrayContext : ApplicationContext
         if (disposing)
         {
             _icon.Dispose();
+            _guard.Dispose();
             _interval.Dispose();
             _startTimer.Dispose();
         }

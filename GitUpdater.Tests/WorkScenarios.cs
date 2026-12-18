@@ -16,6 +16,7 @@ static partial class Tests
     static async Task WorkScenarios(GitRunner git)
     {
         SearchScenarios();
+        await PendingScenarios(git);
         await NewsScenarios(git);
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
@@ -173,6 +174,30 @@ static partial class Tests
         G(repo, "switch", "-q", "main");
         var merged = await new RefManager(git, repo).MergedBranchesAsync();
         Check("solo ofrece las fusionadas que no son principales", merged.Select(b => b.Name).SequenceEqual(new[] { "vieja" }), string.Join(",", merged.Select(b => b.Name)));
+    }
+
+    static async Task PendingScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nPendiente al apagar");
+        var origin = WorkRepo("apagar-origen");
+        var repo = Path.Combine(_base, "apagar");
+        G(_base, "clone", "-q", new Uri(origin).AbsoluteUri, repo);
+        G(repo, "config", "user.name", "Test");
+        G(repo, "config", "user.email", "test@example.invalid");
+        var lonely = WorkRepo("apagar-sin-remoto");
+        var all = new[] { repo, lonely, Path.Combine(_base, "no-existe") };
+        var time = TimeSpan.FromSeconds(30);
+        Check("sin nada pendiente no avisa (ni por los que no tienen remoto)", (await PendingCheck.RunAsync(git, all, true, time)).Count == 0);
+
+        G(repo, "switch", "-q", "-c", "otra");
+        Commit(repo, "n.txt", "n\n", "sin subir en otra rama");
+        G(repo, "switch", "-q", "main");
+        File.WriteAllText(Path.Combine(repo, "a.txt"), "a medias\n");
+        var commits = await PendingCheck.RunAsync(git, all, false, time);
+        Check("cuenta los commits sin subir de cualquier rama", commits.Count == 1 && commits[0] is { Unpushed: 1, Changes: 0 });
+        var both = await PendingCheck.RunAsync(git, all, true, time);
+        Check("los cambios sin commit solo si se piden", both[0].Changes == 1
+              && PendingCheck.Reason(both) == "Quedan commits sin subir en 1 repositorio y cambios sin guardar en 1 repositorio.", PendingCheck.Reason(both));
     }
 
     static async Task DiffScenarios(GitRunner git)

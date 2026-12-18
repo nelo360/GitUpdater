@@ -16,6 +16,8 @@ public sealed class SettingsForm : Form
     private readonly Button _installGit = new() { Text = "Descargar e instalar git…", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 8, 0, 0) };
     private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
+    private readonly CheckBox _warnShutdown = new() { Text = "Al apagar o cerrar sesión, avisar si quedan commits sin subir", AutoSize = true };
+    private readonly CheckBox _shutdownChanges = new() { Text = "Avisar también de los cambios sin commit", AutoSize = true, Margin = new Padding(22, 3, 3, 3) };
     private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
     private readonly ComboBox _notify = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
@@ -164,6 +166,10 @@ public sealed class SettingsForm : Form
         notify.Controls.Add(new Label { Text = "Notificar al terminar:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         notify.Controls.Add(_notify);
         flow.Controls.Add(notify);
+        flow.Controls.Add(Gap());
+        flow.Controls.Add(_warnShutdown);
+        flow.Controls.Add(_shutdownChanges);
+        _warnShutdown.CheckedChanged += (_, _) => _shutdownChanges.Enabled = _warnShutdown.Checked;
         return page;
     }
 
@@ -392,6 +398,9 @@ public sealed class SettingsForm : Form
         _runOnStart.Checked = _s.RunOnStart;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
         _notify.SelectedIndex = (int)_s.Notify;
+        _warnShutdown.Checked = _s.WarnOnShutdown;
+        _shutdownChanges.Checked = _s.ShutdownIncludesChanges;
+        _shutdownChanges.Enabled = _s.WarnOnShutdown;
         _threshold.Value = Math.Clamp(_s.DirtyWarningThreshold, 1, 100000);
     }
 
@@ -420,6 +429,8 @@ public sealed class SettingsForm : Form
         _s.RunOnStart = _runOnStart.Checked;
         _s.IntervalHours = (int)_interval.Value;
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
+        _s.WarnOnShutdown = _warnShutdown.Checked;
+        _s.ShutdownIncludesChanges = _shutdownChanges.Checked;
         _s.DirtyWarningThreshold = (int)_threshold.Value;
         return true;
     }

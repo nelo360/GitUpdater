@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.6
+
+- Al apagar o cerrar sesión, aviso si quedan commits sin subir (y opcionalmente cambios sin commit).
+
 ## 0.1.5
 
 Primera versión numerada.
