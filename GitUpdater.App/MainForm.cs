@@ -18,6 +18,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _consoleToggle = new() { Text = "Consola", Appearance = Appearance.Button, AutoSize = false, Size = new Size(84, 28), TextAlign = ContentAlignment.MiddleCenter };
     private readonly ConsolePanel _console = new() { Dock = DockStyle.Bottom, Height = 220 };
     private readonly Splitter _consoleSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 120, MinSize = 80 };
+    private readonly Button _news = new() { Text = "Novedades…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _explore = new() { Text = "Explorar remoto…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
@@ -72,7 +73,7 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = true };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _cancel, _settings, _consoleToggle });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _news, _cancel, _settings, _consoleToggle });
 
         var repos = new TabPage("Repositorios");
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
@@ -305,6 +306,11 @@ public sealed class MainForm : Form
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _newRepo.Click += async (_, _) => await NewRepoAsync();
+        _news.Click += (_, _) =>
+        {
+            if (_c.Git is not { } git) return;
+            new NewsForm(new NewsReader(git), _c.Results.Select(r => r.Path).ToList()).Show();
+        };
         _explore.Click += async (_, _) => await ExploreAsync();
         _consoleToggle.CheckedChanged += (_, _) => SetConsoleVisible(_consoleToggle.Checked);
         _console.HideRequested += (_, _) => _consoleToggle.Checked = false;

@@ -16,6 +16,7 @@ static partial class Tests
     static async Task WorkScenarios(GitRunner git)
     {
         SearchScenarios();
+        await NewsScenarios(git);
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
@@ -142,6 +143,22 @@ static partial class Tests
         var r = new RepoResult { Path = @"C:\proyectos\Mi-Web", Branch = "develop" };
         Check("busca por nombre y por rama sin distinguir mayúsculas", RepoFilter.Matches(r, "web") && RepoFilter.Matches(r, "DEVEL") && RepoFilter.Matches(r, ""));
         Check("con varias palabras tienen que estar todas", RepoFilter.Matches(r, "mi develop") && !RepoFilter.Matches(r, "mi main"));
+    }
+
+    static async Task NewsScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nNovedades");
+        var origin = WorkRepo("novedades-origen");
+        var local = Path.Combine(_base, "novedades");
+        G(_base, "clone", "-q", new Uri(origin).AbsoluteUri, local);
+        var news = new NewsReader(git);
+        var lastWeek = DateTime.Now.AddDays(-7);
+        Check("recién clonado no hay novedades", (await news.ReadAsync(new[] { local }, lastWeek)).Count == 0);
+        Commit(origin, "n.txt", "n\n", "llega hoy");
+        G(local, "fetch", "-q");
+        var items = await news.ReadAsync(new[] { local, Path.Combine(_base, "no-existe") }, lastWeek);
+        Check("enseña lo que ha llegado", items.Count == 1 && items[0].Commit.Subject == "llega hoy" && items[0].Repo == local, items.Count.ToString());
+        Check("y no lo anterior a la fecha pedida", (await news.ReadAsync(new[] { local }, DateTime.Now.AddMinutes(5))).Count == 0);
     }
 
     static async Task DiffScenarios(GitRunner git)

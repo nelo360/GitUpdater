@@ -78,6 +78,11 @@ Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierd
 - **Asignar / cambiar repositorio remoto…**: pega la dirección de GitHub/GitLab; puede consultar el servidor y enlazar la
   rama si ya existe allí, o subirla y enlazarla (`push -u`, nunca forzado). Si el servidor no responde, el remoto queda asignado y te avisa.
 
+### Novedades
+
+El botón **Novedades…** junta en una lista los commits que han llegado a tus repositorios hoy, en los últimos 7 días o en
+los últimos 30. Usa lo ya descargado (pulsa antes *Comprobar* o *Actualizar ahora*); doble clic enseña los cambios.
+
 ### Leer el historial y el README
 
 Botón derecho → **Ver historial y README…** abre una ventana con el README de la rama remota y todos sus commits
