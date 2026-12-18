@@ -1,9 +1,9 @@
 ﻿; Instalador de GitUpdater (Inno Setup 6). Lo genera publicar.ps1, que pasa la versión y la carpeta de salida:
-;   ISCC.exe /DVersion=1.0.0 /DDist=C:\ruta\dist instalador\GitUpdater.iss
+;   ISCC.exe /DVersion=0.1.5 /DDist=C:\ruta\dist instalador\GitUpdater.iss
 ; Instala solo para el usuario actual: no pide permisos de administrador.
 
 #ifndef Version
-  #define Version "1.0.0"
+  #define Version "0.1.5"
 #endif
 #ifndef Dist
   #define Dist "..\dist"

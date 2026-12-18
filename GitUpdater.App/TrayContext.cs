@@ -54,6 +54,7 @@ public sealed class TrayContext : ApplicationContext
         Cancel: () => { _c.Cancel(); _form?.CancelAction(); },
         Explore: async () => { ShowWindow(); await _form!.ExploreAsync(); },
         Settings: () => { ShowWindow(); _form!.OpenSettings(); },
+        Help: () => { ShowWindow(); _form!.OpenHelp(); },
         PauseChanged: SetTooltip,
         Exit: ExitApp))
     {

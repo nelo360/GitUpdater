@@ -199,12 +199,21 @@ static class UiSnapshots
         using (var clean = new CleanupDialog("main", new RefManager(controller.Git!, sample).MergedBranchesAsync().GetAwaiter().GetResult()
                    .DefaultIfEmpty(new GitRef("vieja", null, "abc1234", "", false, DateTime.Now, "Una rama ya fusionada")).ToList()))
         { Show(clean); Save(clean, Path.Combine(outDir, "24-limpiar.png")); }
+        using (var help = new HelpForm(controller.Git))
+        {
+            Show(help);
+            for (var i = 0; i < 200 && !help.Loading.IsCompleted; i++) Pump();
+            Save(help, Path.Combine(outDir, "25-ayuda.png"));
+            Find<TabControl>(help)!.SelectedIndex = 2;
+            Pump();
+            Save(help, Path.Combine(outDir, "26-informacion.png"));
+        }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
         // Menú de la bandeja
         Action nothing = () => { };
-        using (var menu = new TrayMenu(controller, new TrayActions(nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing)))
+        using (var menu = new TrayMenu(controller, new TrayActions(nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing)))
         {
             void Draw(string file)
             {

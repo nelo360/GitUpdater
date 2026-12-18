@@ -1,0 +1,14 @@
+# Cambios
+
+## 0.1.5
+
+Primera versión numerada.
+
+- Ventana de ayuda e información (`F1`).
+- Historial y README de cualquier remoto, con los cambios de cada commit.
+- Ramas y tags: crear, clonar, borrar, fusionar, comparar y limpiar las ya fusionadas.
+- Commit eligiendo archivos, descartar cambios, stash y deshacer el último commit.
+- Novedades de todos los repositorios.
+- Buscador, columna «Último push», columnas reordenables y tamaño de ventana recordado.
+- Más opciones en el menú del icono de la bandeja.
+- Instalador para Windows.

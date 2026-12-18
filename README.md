@@ -3,6 +3,11 @@
 Aplicación de bandeja para Windows que hace `git pull` en todos tus repositorios, te dice cuáles tienen commits
 por subir y te deja subirlos, todo con un resumen de lo que ha pasado.
 
+## Versión y ayuda
+
+La versión actual es la que figura en [CHANGELOG.md](CHANGELOG.md). Dentro del programa, el botón **Ayuda** (`F1`) tiene la
+ayuda, los cambios de cada versión y la información del equipo.
+
 ## Instalar
 
 `GitUpdater-Setup-x.y.z.exe` instala para el usuario actual en `%LocalAppData%\Programs\GitUpdater` (sin permisos de

@@ -5,7 +5,7 @@ namespace GitUpdater.App;
 /// <summary>Lo que hace cada opción del menú de la bandeja.</summary>
 public sealed record TrayActions(
     Action Open, Action Update, Action Check, Action Push, Action Cancel,
-    Action Explore, Action Settings, Action PauseChanged, Action Exit);
+    Action Explore, Action Settings, Action Help, Action PauseChanged, Action Exit);
 
 /// <summary>Menú del icono de la bandeja. Se pone al día cada vez que se abre.</summary>
 public sealed class TrayMenu : ContextMenuStrip
@@ -45,6 +45,8 @@ public sealed class TrayMenu : ContextMenuStrip
         explore.Click += (_, _) => _actions.Explore();
         _pause.CheckedChanged += (_, _) => _actions.PauseChanged();
         _settings.Click += (_, _) => _actions.Settings();
+        var help = new ToolStripMenuItem("Ayuda e información");
+        help.Click += (_, _) => _actions.Help();
         var exit = new ToolStripMenuItem("Salir");
         exit.Click += (_, _) => _actions.Exit();
 
@@ -52,7 +54,7 @@ public sealed class TrayMenu : ContextMenuStrip
         {
             open, new ToolStripSeparator(),
             _update, _check, _push, _cancel, _problems, new ToolStripSeparator(),
-            explore, _pause, _settings, new ToolStripSeparator(),
+            explore, _pause, _settings, help, new ToolStripSeparator(),
             exit,
         });
         Opening += (_, _) => Sync();

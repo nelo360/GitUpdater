@@ -1,0 +1,46 @@
+# Ayuda de GitUpdater
+
+GitUpdater actualiza todos tus repositorios a la vez y te avisa de los que necesitan atención.
+
+## Para empezar
+
+1. En **Ajustes** elige las carpetas donde están tus repositorios.
+2. Pulsa **Comprobar** para ver cómo están, sin cambiar nada, o **Actualizar ahora** para bajar los cambios.
+3. Al cerrar la ventana, la aplicación sigue en la bandeja. Se cierra con **Salir** en el menú de su icono.
+
+## Estados
+
+- **Actualizado / Al día:** se han bajado commits nuevos, o no había nada nuevo.
+- **Por bajar:** el servidor tiene commits que aún no tienes.
+- **Divergente:** hay commits en tu equipo y en el servidor.
+- **Conflicto:** al fusionar chocarían algunos archivos.
+- **Error:** fallo de red, de credenciales o cambios sin guardar que se perderían.
+- **Omitido:** sin remoto, sin rama remota o sin commits.
+
+## Acciones sobre un repositorio
+
+Haz clic con el **botón derecho** sobre la fila:
+
+- **Ver historial y README:** para saber de qué va y qué ha cambiado.
+- **Ramas y tags:** crear, clonar, borrar, fusionar, comparar y limpiar.
+- **Hacer commit:** eligiendo archivos; también permite ver y descartar cambios.
+- **Deshacer el último commit:** solo si aún no lo has subido.
+- **Stash:** guardar cambios a medias y recuperarlos.
+- **Subir (push)** y **Resolver:** para lo que está pendiente o bloqueado.
+
+## Otros botones
+
+- **Subir pendientes:** enseña qué se va a subir antes de hacerlo.
+- **Explorar remoto:** mira un repositorio por su dirección y clónalo si te interesa.
+- **Novedades:** lo que ha llegado a todos tus repositorios.
+- **Consola:** cada comando de git y su resultado.
+
+## Atajos
+
+- `F1`: esta ayuda.
+- `Ctrl+F`: buscar en la lista.
+- `Ctrl+Ñ`: mostrar u ocultar la consola.
+
+## Qué no hace nunca
+
+No hace push forzado ni rebase, y en las actualizaciones automáticas solo avanza la rama si no hay nada que mezclar.
