@@ -1,0 +1,49 @@
+using GitUpdater.Core;
+
+static partial class Tests
+{
+    static async Task BrowseScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nHistorial y README");
+        var origin = Path.Combine(_base, "explorar.git");
+        var author = Path.Combine(_base, "explorar-autor");
+        G(_base, "init", "-q", "--bare", "-b", "main", origin);
+        G(origin, "config", "uploadpack.allowFilter", "true");
+        G(_base, "clone", "-q", origin, author);
+        G(author, "checkout", "-q", "-b", "main");
+        Commit(author, "README.md", "# Título\n\ntexto\n", "primero");
+        G(author, "push", "-q", "-u", "origin", "main");
+        var local = Clone("z-explorar", from: origin);
+        Commit(author, "nuevo.txt", "n\n", "segundo, aún sin bajar");
+        G(author, "push", "-q");
+        var head = G(local, "rev-parse", "HEAD");
+
+        var mine = RepoBrowser.Local(git, local);
+        var refreshed = await mine.RefreshAsync();
+        var branches = await mine.BranchesAsync();
+        Check("la primera rama es la remota que se sigue", refreshed.Ok && branches.FirstOrDefault() == "origin/main", string.Join(",", branches));
+        var history = await mine.HistoryAsync("origin/main");
+        Check("enseña los commits del remoto sin bajarlos", history.Count == 2 && history[0].Subject == "segundo, aún sin bajar" && G(local, "rev-parse", "HEAD") == head);
+        var detail = await mine.CommitDetailAsync(history[0].Hash);
+        Check("el detalle lista los archivos cambiados", detail.Contains("nuevo.txt") && detail.Contains("segundo, aún sin bajar"), detail);
+        var readme = await mine.ReadmeAsync("origin/main");
+        Check("lee el README", readme?.Name == "README.md" && readme.Text.Contains("# Título"), readme?.Text);
+
+        var url = new Uri(origin).AbsoluteUri;
+        var remote = RepoBrowser.Remote(git, url);
+        var cloned = await remote.RefreshAsync();
+        Check("explora una dirección sin clonarla en las carpetas", cloned.Ok && remote.Folder.StartsWith(RepoBrowser.CacheRoot), cloned.Message);
+        Check("y lee su historial y su README", (await remote.HistoryAsync((await remote.BranchesAsync())[0])).Count == 2
+                                                && (await remote.ReadmeAsync("main"))?.Text.Contains("texto") == true);
+        Commit(author, "otro.txt", "o\n", "tercero");
+        G(author, "push", "-q");
+        await remote.RefreshAsync();
+        Check("al volver a consultar trae lo nuevo", (await remote.HistoryAsync("main")).Count == 3);
+
+        var missing = RepoBrowser.Remote(git, new Uri(Path.Combine(_base, "no-hay.git")).AbsoluteUri);
+        Check("una dirección que no existe falla y no deja restos", !(await missing.RefreshAsync()).Ok && !Directory.Exists(missing.Folder));
+
+        var rtf = MarkdownRtf.Convert("# A {b}\n\n**negrita** `x\\y` [web](https://example.com) <img src=x>\n\n```\n{\n```\n");
+        Check("convierte el Markdown escapando las llaves", rtf.Contains(@"A \{b\}") && rtf.Contains(@"{\b negrita}") && rtf.Contains("https://example.com") && !rtf.Contains("<img"), rtf);
+    }
+}

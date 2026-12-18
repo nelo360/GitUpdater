@@ -109,6 +109,27 @@ static class UiSnapshots
 
         settings.Close();
 
+        // Historial y README, con un repositorio de verdad
+        var sample = Path.Combine(data, "ejemplo");
+        Directory.CreateDirectory(sample);
+        void G(params string[] a) => Tests.Git(sample, new[] { "-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "-c", "commit.gpgsign=false" }.Concat(a).ToArray());
+        G("init", "-q", "-b", "main");
+        File.WriteAllText(Path.Combine(sample, "README.md"),
+            "# Proyecto de ejemplo\n\nSirve para **probar** la vista, con `código`, *cursiva* y un [enlace](https://example.com).\n\n## Uso\n\n- Primero\n- Segundo\n  - Anidado\n\n```powershell\ndotnet run\n```\n\n| Estado | Significado |\n|---|---|\n| Al día | Sin cambios |\n\n> Nota: acentos áéíóúñ.\n");
+        G("add", "-A"); G("commit", "-q", "-m", "Primera versión");
+        for (var i = 1; i <= 8; i++) { File.WriteAllText(Path.Combine(sample, $"f{i}.txt"), "x"); G("add", "-A"); G("commit", "-q", "-m", $"Cambio número {i}"); }
+        using (var browse = new BrowseForm(RepoBrowser.Local(controller.Git!, sample)))
+        {
+            Show(browse);
+            for (var i = 0; i < 200 && !browse.Loading.IsCompleted; i++) Pump();
+            Save(browse, Path.Combine(outDir, "10-readme.png"));
+            Find<TabControl>(browse)!.SelectedIndex = 1;
+            for (var i = 0; i < 10; i++) Pump();
+            Save(browse, Path.Combine(outDir, "11-commits.png"));
+        }
+        using (var ex = new ExploreDialog())
+        { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
+
         // Cuadros de diálogo nuevos
         var pushable = results.Where(r => r.CanPush).ToList();
         using (var push = new PushDialog(pushable.Select(r => new PushItem(r, Enumerable.Range(1, r.Ahead).Select(n => $"abc{n}de{n} Cambio número {n} (Nelo)").ToList())).ToList()))

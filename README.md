@@ -59,6 +59,15 @@ Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierd
 - **Asignar / cambiar repositorio remoto…**: pega la dirección de GitHub/GitLab; puede consultar el servidor y enlazar la
   rama si ya existe allí, o subirla y enlazarla (`push -u`, nunca forzado). Si el servidor no responde, el remoto queda asignado y te avisa.
 
+### Leer el historial y el README
+
+Botón derecho → **Ver historial y README…** abre una ventana con el README de la rama remota y todos sus commits
+(con buscador por mensaje, autor o hash, y el mensaje completo y los archivos cambiados de cada uno). Primero hace
+`fetch`, así que se ve también lo que aún no has bajado; no toca tus ramas ni tus archivos.
+
+**Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
+(y el README) a `%AppData%\GitUpdater\explorar`, donde se borra a los 14 días sin usarse.
+
 ### Menú del botón derecho (acepta varias filas para subir)
 
 Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o comando sugerido; **Subir**;

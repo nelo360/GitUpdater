@@ -17,6 +17,7 @@ public sealed class MainForm : Form
     private readonly CheckBox _consoleToggle = new() { Text = "Consola", Appearance = Appearance.Button, AutoSize = false, Size = new Size(84, 28), TextAlign = ContentAlignment.MiddleCenter };
     private readonly ConsolePanel _console = new() { Dock = DockStyle.Bottom, Height = 220 };
     private readonly Splitter _consoleSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 120, MinSize = 80 };
+    private readonly Button _explore = new() { Text = "Explorar remoto…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
@@ -67,8 +68,8 @@ public sealed class MainForm : Form
 
     private void BuildLayout()
     {
-        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = false };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _cancel, _settings, _consoleToggle, _onlyAttention });
+        var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = true };
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _cancel, _settings, _consoleToggle, _onlyAttention });
 
         var repos = new TabPage("Repositorios");
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
@@ -167,6 +168,9 @@ public sealed class MainForm : Form
         copyPath.Click += (_, _) => WithSelected(r => Clipboard.SetText(r.Path));
         Single(_miCopyCmd).Click += (_, _) => WithSelected(r => Clipboard.SetText(r.SuggestedCommand));
 
+        var browse = Single(new ToolStripMenuItem("Ver historial y README…"));
+        browse.Click += (_, _) => WithSelected(r => OpenBrowser(git => RepoBrowser.Local(git, r.Path)));
+
         Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
         Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
@@ -194,7 +198,7 @@ public sealed class MainForm : Form
 
         _menu.Items.AddRange(new ToolStripItem[]
         {
-            open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
+            browse, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
             _miCommit, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
@@ -206,6 +210,7 @@ public sealed class MainForm : Form
 
             foreach (var item in _singleOnly) item.Enabled = one is not null && idle;
             _miCopyCmd.Enabled = one is not null && one.SuggestedCommand.Length > 0;
+            browse.Enabled = one is not null; // solo consulta: se puede usar aunque haya una ejecución en marcha
             open.Enabled = term.Enabled = code.Enabled = copyPath.Enabled = one is not null; // estas no tocan git
 
             var pushable = rows.Count(r => r.CanPush);
@@ -236,6 +241,7 @@ public sealed class MainForm : Form
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _newRepo.Click += async (_, _) => await NewRepoAsync();
+        _explore.Click += async (_, _) => await ExploreAsync();
         _consoleToggle.CheckedChanged += (_, _) => SetConsoleVisible(_consoleToggle.Checked);
         _console.HideRequested += (_, _) => _consoleToggle.Checked = false;
         _console.DetailChanged += (_, _) => _c.SaveConsolePrefs(_consoleToggle.Checked, _console.ShowDetail);
@@ -561,6 +567,31 @@ public sealed class MainForm : Form
         text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
         _status.Text = $"Subida terminada con {failed.Count} fallo(s).";
         MessageBox.Show(this, text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    private async Task ExploreAsync()
+    {
+        if (_c.Git is null && !await GitSetup.OfferInstallAsync(this, _c)) return;
+
+        // Si en el portapapeles hay una dirección de repositorio, se propone.
+        var clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+        var looksLikeRepo = (clip.StartsWith("https://") || clip.StartsWith("git@") || clip.StartsWith("ssh://"))
+                            && RepoSetup.ValidateRemote("origin", clip) is null;
+
+        using var dlg = new ExploreDialog(looksLikeRepo ? clip : "");
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        OpenBrowser(git => RepoBrowser.Remote(git, dlg.Url));
+    }
+
+    /// <summary>Abre la ventana de historial y README; no bloquea la principal.</summary>
+    private void OpenBrowser(Func<GitRunner, RepoBrowser> create)
+    {
+        if (_c.Git is not { } git)
+        {
+            MessageBox.Show(this, "No se encuentra git.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+        new BrowseForm(create(git)).Show();
     }
 
     private async Task NewRepoAsync()
