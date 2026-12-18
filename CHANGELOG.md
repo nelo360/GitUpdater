@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.13
+
+- Vista previa de un commit al mantener pulsado el ratón o la barra espaciadora sobre su fila.
+
 ## 0.1.12
 
 - Doble clic o Enter en cualquier commit abre una ventana con sus cambios archivo por archivo.

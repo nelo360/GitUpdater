@@ -258,6 +258,12 @@ static class UiSnapshots
             controller.Results.Clear();
             controller.Results.AddRange(saved);
         }
+        using (var peek = new CommitPeek(controller.Git!, new CommitRef(sample, "desarrollo")))
+        {
+            Show(peek);
+            for (var i = 0; i < 200 && !peek.Loading.IsCompleted; i++) Pump();
+            Save(peek, Path.Combine(outDir, "33-vista-previa.png"));
+        }
         G("remote", "add", "origin", "https://gitlab.com/ana/ejemplo.git");
         using (var protocol = new ProtocolDialog(controller.Git!, new[] { sample }, ssh: true))
         {

@@ -66,7 +66,7 @@ public sealed class NewsForm : Form
             _list.EndUpdate();
             _status.Text = items.Count == 0
                 ? "No ha llegado nada en ese periodo. Pulsa «Comprobar» en la ventana principal para consultar los servidores."
-                : $"{items.Count} commit(s) en {items.Select(i => i.Repo).Distinct().Count()} repositorio(s). Doble clic o Enter abre el commit.";
+                : $"{items.Count} commit(s) en {items.Select(i => i.Repo).Distinct().Count()} repositorio(s).";
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { if (!IsDisposed) _status.Text = "✗ " + ex.Message.Replace('\n', ' '); }

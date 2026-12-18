@@ -9,10 +9,11 @@ public sealed record CommitRef(string Repo, string Hash, string? ExploredUrl = n
 /// <summary>Lo que se puede hacer con una lista de commits, igual en toda la aplicación.</summary>
 public static class CommitLinks
 {
-    /// <summary>Doble clic o Enter abre el commit de la fila.</summary>
+    /// <summary>Doble clic o Enter abre el commit de la fila; mantener pulsado o Espacio lo previsualiza.</summary>
     /// <param name="changed">Se llama si desde la ventana se creó una rama o un tag.</param>
     public static void Attach(ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed = null)
     {
+        CommitPeek.Attach(list, git, of);
         list.ItemActivate += (_, _) =>
         {
             if (ItemOf(list) is { } item && of(item) is { } commit && Open(list.FindForm()!, git, commit)) changed?.Invoke();
