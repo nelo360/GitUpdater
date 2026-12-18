@@ -19,6 +19,7 @@ static partial class Tests
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
         await CompareScenarios(git);
+        await StashScenarios(git);
     }
 
     static async Task CommitSelectionScenarios(GitRunner git)
@@ -86,6 +87,22 @@ static partial class Tests
         var head = G(repo, "rev-parse", "HEAD");
         var clash = await m.CherryPickAsync(incoming[0].Hash);
         Check("si choca no cambia nada", !clash.Ok && G(repo, "rev-parse", "HEAD") == head && G(repo, "status", "--porcelain") == "", clash.Message);
+    }
+
+    static async Task StashScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nStash");
+        var repo = WorkRepo("pila-stash");
+        var s = new StashManager(git, repo);
+        var a = Path.Combine(repo, "a.txt");
+        Check("sin cambios no guarda nada", !(await s.SaveAsync("x")).Ok);
+        File.WriteAllText(a, "a medias\n");
+        Check("guarda y deja limpio", (await s.SaveAsync("mi trabajo")).Ok && File.ReadAllText(a) == "uno\n");
+        var entry = (await s.ListAsync()).Single();
+        Check("lista y enseña lo guardado", entry.Message.Contains("mi trabajo") && (await s.DiffAsync(entry)).Contains("+a medias"));
+        Check("recupera sin quitarlo", (await s.RestoreAsync(entry, false)).Ok && File.ReadAllText(a) == "a medias\n" && (await s.ListAsync()).Count == 1);
+        Check("borra del stash", (await s.DropAsync(entry)).Ok && (await s.ListAsync()).Count == 0);
+        Check("no actúa sobre una entrada que ya no está", !(await s.DropAsync(entry)).Ok);
     }
 
     static async Task DiffScenarios(GitRunner git)

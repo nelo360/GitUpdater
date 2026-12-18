@@ -186,6 +186,9 @@ public sealed class MainForm : Form
         var refs = Single(new ToolStripMenuItem("Ramas y tags…"));
         refs.Click += async (_, _) => await WithSelectedAsync(ManageRefsAsync);
 
+        var stash = Single(new ToolStripMenuItem("Stash (cambios guardados)…"));
+        stash.Click += async (_, _) => await WithSelectedAsync(StashAsync);
+
         Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
         Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
@@ -214,7 +217,7 @@ public sealed class MainForm : Form
         _menu.Items.AddRange(new ToolStripItem[]
         {
             browse, refs, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
-            _miCommit, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
+            _miCommit, stash, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
         _menu.Opening += (_, e) =>
         {
@@ -648,6 +651,14 @@ public sealed class MainForm : Form
         if (!dlg.Changed) return;
 
         await RefreshRowAsync(r.Path); // la rama actual o lo que queda por subir pueden haber cambiado
+    }
+
+    private async Task StashAsync(RepoResult r)
+    {
+        if (_c.Git is not { } git) return;
+        using var dlg = new StashForm(new StashManager(git, r.Path), r.Path);
+        dlg.ShowDialog(this);
+        if (dlg.Changed) await RefreshRowAsync(r.Path);
     }
 
     private async Task CommitAsync(RepoResult r)

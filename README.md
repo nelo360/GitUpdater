@@ -82,6 +82,11 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 En **Hacer commit…**, el botón *Ver cambios…* enseña línea a línea lo que vas a guardar. En el historial, doble clic
 en un commit (o *Ver cambios del commit*) enseña lo que cambió.
 
+### Stash
+
+Botón derecho → **Stash…**: guarda los cambios a medias (también los archivos nuevos), mira qué contiene cada guardado,
+recupéralo (dejándolo o quitándolo) o bórralo.
+
 ### Ramas y tags
 
 Botón derecho → **Ramas y tags…**: crear, **clonar** (una rama o un tag nuevo a partir de otro, o traer a local una rama
