@@ -17,6 +17,7 @@ static partial class Tests
     {
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
+        await MergeScenarios(git);
     }
 
     static async Task CommitSelectionScenarios(GitRunner git)
@@ -41,6 +42,30 @@ static partial class Tests
               && File.Exists(Path.Combine(repo, "fuera.txt")), discard.Message);
         Check("y lo descartado queda en el stash", G(repo, "stash", "show", "-p").Contains("me equivoqué"));
         Check("también descarta un archivo nuevo", (await tree.DiscardAsync(await tree.ChangesAsync())).Ok && !File.Exists(Path.Combine(repo, "fuera.txt")));
+    }
+
+    static async Task MergeScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nFusionar");
+        var repo = WorkRepo("fusionar");
+        var m = new RefManager(git, repo);
+        G(repo, "switch", "-q", "-c", "otra");
+        Commit(repo, "b.txt", "b\n", "en otra");
+        G(repo, "switch", "-q", "main");
+        var preview = await m.PreviewMergeAsync("otra");
+        Check("anuncia que solo avanzará", preview is { Commits: 1, FastForward: true, Conflicts.Count: 0 }, preview.ToString());
+        Commit(repo, "c.txt", "c\n", "en main");
+        Check("fusiona creando un commit", (await m.MergeAsync("otra")).Ok && File.Exists(Path.Combine(repo, "b.txt")));
+        Check("si no hay nada que traer lo dice", (await m.PreviewMergeAsync("otra")).Commits == 0);
+
+        G(repo, "switch", "-q", "-c", "choque");
+        Commit(repo, "a.txt", "choque\n", "cambia a en choque");
+        G(repo, "switch", "-q", "main");
+        Commit(repo, "a.txt", "main\n", "cambia a en main");
+        var head = G(repo, "rev-parse", "HEAD");
+        var clash = await m.MergeAsync("choque");
+        Check("con conflictos no toca nada", !clash.Ok && clash.Message.Contains("a.txt") && G(repo, "rev-parse", "HEAD") == head
+              && G(repo, "status", "--porcelain") == "", clash.Message);
     }
 
     static async Task DiffScenarios(GitRunner git)

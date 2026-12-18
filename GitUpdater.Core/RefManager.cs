@@ -12,6 +12,9 @@ public sealed record GitRef(string Name, string? Remote, string Hash, string Ups
 /// <param name="NotMerged">No se borró porque tiene commits que no están en ningún otro sitio: hace falta forzarlo.</param>
 public sealed record RefOutcome(bool Ok, string Message, bool NotMerged = false);
 
+/// <summary>Qué pasaría al fusionar otra rama en la actual.</summary>
+public sealed record MergePreview(string Current, int Commits, bool FastForward, IReadOnlyList<string> Conflicts, string? Problem = null);
+
 /// <summary>Crear, copiar y borrar ramas y tags. Nunca fuerza un push; el borrado forzado solo si se pide.</summary>
 public sealed class RefManager
 {
@@ -113,6 +116,42 @@ public sealed class RefManager
 
     public async Task<RefOutcome> DeleteRemoteBranchAsync(string remote, string name, CancellationToken ct = default) =>
         Done(await Git(ct, "push", remote, "--delete", $"refs/heads/{name}"), $"Borrada la rama '{name}' de {remote}.", "No se pudo borrar la rama del servidor");
+
+    // ── Fusionar ─────────────────────────────────────────────────────────────────
+
+    /// <summary>Simula la fusión sin tocar ningún archivo.</summary>
+    public async Task<MergePreview> PreviewMergeAsync(string source, CancellationToken ct = default)
+    {
+        var none = Array.Empty<string>();
+        var current = (await Git(ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
+        if (current.Length == 0) return new("", 0, false, none, "No estás en ninguna rama (HEAD suelto).");
+        if ((await Git(ct, "diff", "--name-only", "--diff-filter=U")).Text.Length > 0)
+            return new(current, 0, false, none, "Hay conflictos sin resolver: resuélvelos antes de fusionar.");
+
+        var count = await Git(ct, "rev-list", "--count", $"HEAD..{source}", "--");
+        if (!count.Ok || !int.TryParse(count.Text, out var commits)) return new(current, 0, false, none, "No se pudo comparar:\n" + count.Message);
+        if (commits == 0) return new(current, 0, false, none);
+        if ((await Git(ct, "merge-base", "--is-ancestor", "HEAD", source)).Ok) return new(current, commits, true, none);
+
+        var test = await Git(ct, "merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", source);
+        if (test.ExitCode == 0) return new(current, commits, false, none);
+        if (test.ExitCode == 1) return new(current, commits, false, test.Lines.Skip(1).ToList());
+        return new(current, commits, false, none, "No se pueden fusionar:\n" + test.Message);
+    }
+
+    /// <summary>Fusiona <paramref name="source"/> en la rama actual. Si algo falla, lo deja todo como estaba.</summary>
+    public async Task<RefOutcome> MergeAsync(string source, CancellationToken ct = default)
+    {
+        var preview = await PreviewMergeAsync(source, ct);
+        if (preview.Problem is not null) return new(false, preview.Problem);
+        if (preview.Commits == 0) return new(true, $"'{preview.Current}' ya tiene todo lo de '{source}'.");
+        if (preview.Conflicts.Count > 0) return new(false, "No se ha fusionado: chocarían estos archivos:\n" + string.Join("\n", preview.Conflicts));
+
+        var res = await Git(ct, "merge", "--no-edit", source);
+        if (res.Ok) return new(true, $"Fusionada '{source}' en '{preview.Current}' ({preview.Commits} commit(s)).");
+        if ((await Git(ct, "rev-parse", "--verify", "--quiet", "MERGE_HEAD")).Ok) await Git(ct, "merge", "--abort");
+        return new(false, "No se pudo fusionar (no se ha cambiado nada):\n" + res.Message);
+    }
 
     // ── Tags ─────────────────────────────────────────────────────────────────────
 

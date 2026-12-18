@@ -88,6 +88,8 @@ Botón derecho → **Ramas y tags…**: crear, **clonar** (una rama o un tag nue
 del servidor, que queda enlazada), borrar, subir y cambiar de rama. Borrar pide confirmación; una rama con commits sin
 fusionar pide una segunda, y borrar del servidor se avisa aparte. La rama actual no se puede borrar.
 
+**Fusionar en la actual…** simula antes la fusión: si habría conflictos, dice en qué archivos y no toca nada.
+
 ### Menú del botón derecho (acepta varias filas para subir)
 
 Abrir carpeta, terminal, VS Code o **la web** (GitHub, GitLab…); copiar ruta o comando sugerido; **Subir**;
