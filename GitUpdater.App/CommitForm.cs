@@ -4,7 +4,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>A qué commit apunta una fila. <paramref name="Explored"/> = dirección que se está explorando, no un repositorio propio.</summary>
-public sealed record CommitRef(string Repo, string Hash, string? ExploredUrl = null);
+public sealed record CommitRef(string Repo, string Hash, string? ExploredUrl = null, string? TagName = null);
 
 /// <summary>Lo que se puede hacer con una lista de commits, igual en toda la aplicación.</summary>
 public static class CommitLinks
@@ -23,9 +23,15 @@ public static class CommitLinks
     private static ListViewItem? ItemOf(ListView list) =>
         list.SelectedIndices.Count > 0 ? list.Items[list.SelectedIndices[0]] : null;
 
-    /// <summary>Abre la ventana del commit. Devuelve true si desde ella se cambió algo.</summary>
+    /// <summary>Abre la ventana del commit (o del tag, si la fila es un tag). Devuelve true si desde ella se cambió algo.</summary>
     public static bool Open(IWin32Window owner, GitRunner git, CommitRef commit)
     {
+        if (commit.TagName is not null)
+        {
+            using var tag = new TagForm(git, commit);
+            tag.ShowDialog(owner);
+            return tag.Changed;
+        }
         using var form = new CommitForm(git, commit);
         form.ShowDialog(owner);
         return form.Changed;
@@ -45,7 +51,7 @@ public sealed class CommitForm : Form
     private readonly CommitRef _commit;
     private readonly Label _subject = new() { Dock = DockStyle.Top, Height = 26, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 6, 8, 0) };
     private readonly Label _meta = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0), ForeColor = SystemColors.GrayText };
-    private readonly Label _refs = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0) };
+    private readonly LinkLabel _refs = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0) };
     private readonly TextBox _message = new() { Dock = DockStyle.Top, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Height = 72, BackColor = SystemColors.Window };
     private readonly ListView _files = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private readonly RichTextBox _diff = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = false };
@@ -100,6 +106,7 @@ public sealed class CommitForm : Form
         Controls.Add(bar);
 
         _files.SelectedIndexChanged += (_, _) => ShowFile();
+        _refs.LinkClicked += (_, e) => Changed |= CommitLinks.Open(this, _git, _commit with { TagName = (string)e.Link!.LinkData! });
         _copy.Click += (_, _) => Clipboard.SetText(_details!.Hash);
         _web.Click += (_, _) => Process.Start(new ProcessStartInfo(RemoteUrl.CommitPage(_webUrl!, _details!.Hash)) { UseShellExecute = true });
         _branch.Click += async (_, _) => await CreateAsync(tag: false);
@@ -122,7 +129,7 @@ public sealed class CommitForm : Form
             Text = $"Commit {d.ShortHash} — {Shell.Shorten(_commit.ExploredUrl ?? _commit.Repo)}";
             _subject.Text = d.Subject;
             _meta.Text = $"{d.Author} <{d.Email}>  ·  {d.Date.LocalDateTime:dd/MM/yyyy HH:mm}  ·  {d.ShortHash}" + (d.IsMerge ? "  ·  fusión" : "");
-            _refs.Text = Where(d);
+            ShowWhere(d);
             _message.Text = d.Message.ReplaceLineEndings(Environment.NewLine);
             _message.Select(0, 0);
 
@@ -146,6 +153,21 @@ public sealed class CommitForm : Form
 
         var state = _commit.ExploredUrl is not null ? "" : d.Pushed switch { true => "✓ Subido  ·  ", false => "↑ Sin subir  ·  ", _ => "Sin remoto  ·  " };
         return $"{state}Ramas: {Few(d.Branches)}  ·  Tags: {Few(d.Tags)}";
+    }
+
+    /// <summary>La línea de ramas y tags; cada tag se puede pulsar.</summary>
+    private void ShowWhere(CommitDetails d)
+    {
+        _refs.Text = Where(d);
+        _refs.Links.Clear();
+        var at = _refs.Text.IndexOf("Tags: ", StringComparison.Ordinal) + "Tags: ".Length;
+        foreach (var tag in d.Tags.Take(6))
+        {
+            _refs.Links.Add(at, tag.Length, tag);
+            at += tag.Length + 2;
+        }
+        // Sin ningún enlace, LinkLabel pintaría todo el texto como uno.
+        if (d.Tags.Count == 0) _refs.LinkArea = new LinkArea(0, 0);
     }
 
     private void ShowFile()

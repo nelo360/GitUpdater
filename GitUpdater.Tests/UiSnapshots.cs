@@ -264,6 +264,18 @@ static class UiSnapshots
             for (var i = 0; i < 200 && !peek.Loading.IsCompleted; i++) Pump();
             Save(peek, Path.Combine(outDir, "33-vista-previa.png"));
         }
+        using (var tagForm = new TagForm(controller.Git!, new CommitRef(sample, "v1.0", TagName: "v1.0")))
+        {
+            Show(tagForm);
+            for (var i = 0; i < 200 && !tagForm.Loading.IsCompleted; i++) Pump();
+            Save(tagForm, Path.Combine(outDir, "34-tag.png"));
+        }
+        using (var tagged = new CommitForm(controller.Git!, new CommitRef(sample, "v1.0")))
+        {
+            Show(tagged);
+            for (var i = 0; i < 200 && !tagged.Loading.IsCompleted; i++) Pump();
+            Save(tagged, Path.Combine(outDir, "35-commit-con-tag.png"));
+        }
         G("remote", "add", "origin", "https://gitlab.com/ana/ejemplo.git");
         using (var protocol = new ProtocolDialog(controller.Git!, new[] { sample }, ssh: true))
         {

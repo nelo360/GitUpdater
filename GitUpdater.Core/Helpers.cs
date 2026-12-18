@@ -68,6 +68,14 @@ public static class RemoteUrl
     public static string CommitPage(string web, string hash) =>
         $"{web}/{(web.Contains("//bitbucket.org/", StringComparison.OrdinalIgnoreCase) ? "commits" : "commit")}/{hash}";
 
+    /// <summary>La página de un tag en la web del repositorio.</summary>
+    public static string TagPage(string web, string tag)
+    {
+        var path = web.Contains("//bitbucket.org/", StringComparison.OrdinalIgnoreCase) ? "src"
+            : web.Contains("//gitlab.", StringComparison.OrdinalIgnoreCase) ? "-/tags" : "releases/tag";
+        return $"{web}/{path}/{Uri.EscapeDataString(tag)}";
+    }
+
     public static string? ToWebUrl(string remote)
     {
         remote = remote.Trim();

@@ -38,6 +38,8 @@ En «Subir», en el panel de detalle, en el historial, en novedades, al comparar
 
 Si **mantienes pulsado** el ratón sobre la fila (o la **barra espaciadora**), se ve un resumen que desaparece al soltar.
 
+En **Ramas y tags**, abrir un tag enseña su mensaje, si está subido y los commits desde el tag anterior. En la ventana de un commit, los nombres de sus tags también se pueden pulsar.
+
 ## Botones y menús
 
 - **Subir pendientes:** enseña qué se va a subir antes de hacerlo.

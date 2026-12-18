@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.14
+
+- Ventana de tag: mensaje, si está en el servidor y los commits desde el tag anterior.
+
 ## 0.1.13
 
 - Vista previa de un commit al mantener pulsado el ratón o la barra espaciadora sobre su fila.
