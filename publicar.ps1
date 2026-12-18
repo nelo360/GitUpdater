@@ -1,17 +1,51 @@
-# Genera las dos versiones de GitUpdater en la carpeta dist:
+﻿# Genera las dos versiones de GitUpdater en la carpeta dist:
 #   GitUpdater.exe        autocontenido (~47 MB): lleva .NET dentro y funciona en cualquier Windows de 64 bits.
 #   GitUpdater-Light.exe  ligero (~1-2 MB): si el equipo no tiene .NET 10, ofrece descargarlo e instalarlo (con firma verificada).
 #   GitUpdater-Setup-x.y.z.exe  instalador (solo si está Inno Setup 6); instala la versión autocontenida.
 # Uso:  .\publicar.ps1
 #       .\publicar.ps1 -Salida C:\otra\carpeta
+#       .\publicar.ps1 -Version 1.2.3     (sin preguntar)
+# Pregunta la versión; con Intro se queda la actual. Si cambia, la anota en el proyecto y en CHANGELOG.md
+# (la sección «## Sin publicar» pasa a llevar ese número). No hace commit.
 # Si GitUpdater está abierto desde dist, ciérralo antes (Windows no deja sobrescribir un exe en marcha).
 param(
-    [string]$Salida = (Join-Path $PSScriptRoot 'dist')
+    [string]$Salida = (Join-Path $PSScriptRoot 'dist'),
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force $Salida | Out-Null
+
+# Cambia un texto en un archivo UTF-8 sin tocar el resto (ni la marca inicial, si la tenía).
+function Edit-Text([string]$Ruta, [string]$Patron, [string]$Nuevo) {
+    $ruta = Join-Path $PSScriptRoot $Ruta
+    $bytes = [IO.File]::ReadAllBytes($ruta)
+    $marca = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    $texto = [IO.File]::ReadAllText($ruta)
+    [IO.File]::WriteAllText($ruta, [regex]::Replace($texto, $Patron, $Nuevo), (New-Object Text.UTF8Encoding $marca))
+}
+
+# 0) Versión
+$proyecto = 'GitUpdater.App\GitUpdater.App.csproj'
+$actual = ([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot $proyecto)), '<Version>([^<]+)</Version>')).Groups[1].Value
+if (-not $Version) {
+    do {
+        $Version = (Read-Host "Versión a publicar (Intro = $actual)").Trim()
+        if (-not $Version) { $Version = $actual }
+        $valida = $Version -match '^\d+\.\d+\.\d+$'
+        if (-not $valida) { Write-Warning 'Escríbela como 1.2.3'; $Version = '' }
+    } until ($valida)
+}
+elseif ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Versión no válida: $Version (escríbela como 1.2.3)" }
+
+if ($Version -ne $actual) {
+    Edit-Text $proyecto '<Version>[^<]+</Version>' "<Version>$Version</Version>"
+    Edit-Text 'instalador\GitUpdater.iss' ([regex]::Escape($actual)) $Version
+    Write-Host "Versión cambiada de $actual a $Version (falta hacer el commit)."
+}
+# Las notas pendientes pasan a la versión que se publica (van dentro del programa, así que antes de compilar).
+Edit-Text 'CHANGELOG.md' '(?m)^## Sin publicar(?=\r?$)' "## $Version"
 
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ('gitupdater-pub-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $completo = Join-Path $tmp 'completo'
@@ -58,11 +92,10 @@ try {
         Write-Warning 'No se ha generado el instalador: falta Inno Setup 6 (https://jrsoftware.org/isdl.php).'
     }
     else {
-        $version = ([xml](Get-Content 'GitUpdater.App\GitUpdater.App.csproj' -Raw)).Project.PropertyGroup.Version
         $destino = (Resolve-Path $Salida).Path
-        & $iscc /Qp "/DVersion=$version" "/DDist=$destino" 'instalador\GitUpdater.iss'
+        & $iscc /Qp "/DVersion=$Version" "/DDist=$destino" 'instalador\GitUpdater.iss'
         if ($LASTEXITCODE -ne 0) { throw 'La creación del instalador ha fallado.' }
-        $setup = Join-Path $destino "GitUpdater-Setup-$version.exe"
+        $setup = Join-Path $destino "GitUpdater-Setup-$Version.exe"
         '{0}  ({1:N1} MB)' -f $setup, ((Get-Item $setup).Length / 1MB)
     }
 }

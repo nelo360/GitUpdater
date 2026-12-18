@@ -167,6 +167,9 @@ Administrador de credenciales de Windows. Con SSH no hace falta nada: se usan tu
 
 ## Compilar
 
+Al publicar, el script pregunta la versión (Intro deja la actual). Los cambios se apuntan en `CHANGELOG.md` bajo
+`## Sin publicar` hasta entonces.
+
 ```powershell
 .\publicar.ps1                          # dist\GitUpdater.exe, GitUpdater-Light.exe y el instalador (con Inno Setup 6)
 dotnet run --project GitUpdater.Tests   # pruebas con repositorios git reales en una carpeta temporal

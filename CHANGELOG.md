@@ -1,17 +1,12 @@
 # Cambios
 
-## 0.1.14
-
-- Ventana de tag: mensaje, si está en el servidor y los commits desde el tag anterior.
-
-## 0.1.13
-
-- Vista previa de un commit al mantener pulsado el ratón o la barra espaciadora sobre su fila.
-
 ## 0.1.12
 
 - Doble clic o Enter en cualquier commit abre una ventana con sus cambios archivo por archivo.
 - El panel de detalle enseña los últimos commits del repositorio elegido.
+- Vista previa de un commit al mantener pulsado el ratón o la barra espaciadora sobre su fila.
+- Ventana de tag: mensaje, si está en el servidor y los commits desde el tag anterior.
+- El script de publicación pregunta la versión.
 
 ## 0.1.11
 
