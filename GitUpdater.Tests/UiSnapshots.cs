@@ -141,6 +141,39 @@ static class UiSnapshots
         }
         using (var nr2 = new NewRefDialog(true, false, "v1.1", "main", new[] { "main", "v1.0" }, "origin"))
         { Show(nr2); Save(nr2, Path.Combine(outDir, "17-nuevo-tag.png")); }
+        // Cambios, comparación y stash sobre el repositorio de ejemplo
+        G("config", "user.name", "Ana"); G("config", "user.email", "ana@example.invalid");
+        G("switch", "-q", "desarrollo");
+        File.WriteAllText(Path.Combine(sample, "nuevo.txt"), "n"); G("add", "-A"); G("commit", "-q", "-m", "Trabajo en desarrollo");
+        G("switch", "-q", "main");
+        File.WriteAllText(Path.Combine(sample, "f1.txt"), "guardado"); G("stash", "push", "-q", "-m", "Prueba a medias");
+        File.WriteAllText(Path.Combine(sample, "f2.txt"), "cambiado\n");
+        File.WriteAllText(Path.Combine(sample, "apuntes.txt"), "nuevo\n");
+        var tree = new WorkingTree(controller.Git!, sample);
+        var diffs = new DiffReader(controller.Git!, sample);
+        var changes = tree.ChangesAsync().GetAwaiter().GetResult();
+        using (var commit = new CommitDialog(sample, changes, tree, diffs))
+        { Show(commit); Save(commit, Path.Combine(outDir, "18-commit-archivos.png")); }
+        using (var diff = new DiffForm("Cambios sin guardar", diffs.WorkingAsync().GetAwaiter().GetResult()))
+        { Show(diff); Save(diff, Path.Combine(outDir, "19-diff.png")); }
+        using (var compare = new CompareForm(new RefManager(controller.Git!, sample), "main", "desarrollo"))
+        {
+            Show(compare);
+            for (var i = 0; i < 200 && !compare.Loading.IsCompleted; i++) Pump();
+            Save(compare, Path.Combine(outDir, "20-comparar.png"));
+        }
+        using (var stash = new StashForm(new StashManager(controller.Git!, sample), sample))
+        {
+            Show(stash);
+            for (var i = 0; i < 200 && !stash.Loading.IsCompleted; i++) Pump();
+            Save(stash, Path.Combine(outDir, "21-stash.png"));
+        }
+        using (var refs2 = new RefsForm(new RefManager(controller.Git!, sample)))
+        {
+            Show(refs2);
+            for (var i = 0; i < 200 && !refs2.Loading.IsCompleted; i++) Pump();
+            Save(refs2, Path.Combine(outDir, "22-ramas-acciones.png"));
+        }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
