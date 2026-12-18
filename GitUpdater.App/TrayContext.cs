@@ -134,6 +134,9 @@ public sealed class TrayContext : ApplicationContext
         _icon.Text = text.Length > 63 ? text[..63] : text; // límite de NotifyIcon.Text
     }
 
+    /// <summary>Igual que «Salir» en el menú; lo pide el instalador.</summary>
+    public void RequestExit() => ExitApp();
+
     private void ExitApp()
     {
         _exiting = true;

@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.1.7
+
+- El instalador actualiza una instalación existente sin volver a preguntar, y cierra el programa si está abierto.
+
 ## 0.1.6
 
 - Al apagar o cerrar sesión, aviso si quedan commits sin subir (y opcionalmente cambios sin commit).

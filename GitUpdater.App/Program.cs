@@ -5,12 +5,15 @@ internal static class Program
     private const string MutexName = @"Local\GitUpdater.SingleInstance";
     private const string ShowEventName = @"Local\GitUpdater.ShowWindow";
 
+    private const string ExitEventName = @"Local\GitUpdater.Exit"; // lo activa el instalador para actualizar
+
     /// <param name="args">--background: arranca directamente en la bandeja, sin abrir la ventana.</param>
     [STAThread]
     private static void Main(string[] args)
     {
         using var mutex = new Mutex(true, MutexName, out var isFirst);
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        using var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
 
         if (!isFirst)
         {
@@ -30,7 +33,9 @@ internal static class Program
         var ui = SynchronizationContext.Current!;
         var waiter = new Thread(() =>
         {
-            while (showEvent.WaitOne()) ui.Post(_ => context.ShowWindow(), null);
+            var events = new WaitHandle[] { showEvent, exitEvent };
+            while (WaitHandle.WaitAny(events) == 0) ui.Post(_ => context.ShowWindow(), null);
+            ui.Post(_ => context.RequestExit(), null);
         }) { IsBackground = true };
         waiter.Start();
 
