@@ -71,6 +71,14 @@ public sealed class RepoResult
     public bool CanPush => Ahead > 0 && Behind == 0 && Branch.Length > 0 && Status is RepoStatus.UpToDate or RepoStatus.Updated;
 }
 
+public static class RepoFilter
+{
+    /// <summary>Cada palabra buscada tiene que estar en la ruta o en la rama.</summary>
+    public static bool Matches(RepoResult r, string text) =>
+        text.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
+            r.Path.Contains(word, StringComparison.CurrentCultureIgnoreCase) || r.Branch.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+}
+
 public sealed class RunRecord
 {
     public DateTime Start { get; set; }

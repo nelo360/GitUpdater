@@ -22,6 +22,7 @@ public sealed class MainForm : Form
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
+    private readonly TextBox _search = new() { Width = 280, PlaceholderText = "Buscar repositorio o rama…  (Ctrl+F)", Margin = new Padding(3, 5, 3, 3) };
     private readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 5, Visible = false, Style = ProgressBarStyle.Continuous };
     private readonly Label _status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
 
@@ -70,14 +71,18 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = true };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _cancel, _settings, _consoleToggle, _onlyAttention });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _cancel, _settings, _consoleToggle });
 
         var repos = new TabPage("Repositorios");
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1 };
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
+        filters.Controls.AddRange(new Control[] { _search, _onlyAttention });
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         table.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        table.Controls.Add(_grid, 0, 0);
-        table.Controls.Add(_detail, 0, 1);
+        table.Controls.Add(filters, 0, 0);
+        table.Controls.Add(_grid, 0, 1);
+        table.Controls.Add(_detail, 0, 2);
         repos.Controls.Add(table);
 
         var hist = new TabPage("Historial");
@@ -269,6 +274,8 @@ public sealed class MainForm : Form
         _cancel.Click += (_, _) => { _c.Cancel(); _actionCts?.Cancel(); };
         _settings.Click += (_, _) => OpenSettings();
         _onlyAttention.CheckedChanged += (_, _) => ReloadGrid();
+        _search.TextChanged += (_, _) => ReloadGrid();
+        _search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; } };
 
         _grid.SelectionChanged += (_, _) => ShowDetail();
         _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) WithSelected(r => Shell.OpenFolder(r.Path)); };
@@ -324,6 +331,7 @@ public sealed class MainForm : Form
     // Ctrl+Ñ (o Ctrl+` en teclado inglés) muestra u oculta la consola.
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.F)) { _tabs.SelectedIndex = 0; _search.Focus(); _search.SelectAll(); return true; }
         if (keyData == (Keys.Control | Keys.Oem3)) { _consoleToggle.Checked = !_consoleToggle.Checked; return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -355,7 +363,9 @@ public sealed class MainForm : Form
                        $", {rec.Skipped} omitidos, {rec.Problems} con problemas";
     }
 
-    private bool Passes(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention || r.Status == RepoStatus.Behind || r.CanPush;
+    private bool Passes(RepoResult r) => RepoFilter.Matches(r, _search.Text) && Attention(r);
+
+    private bool Attention(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention || r.Status == RepoStatus.Behind || r.CanPush;
 
     private void ReloadGrid()
     {

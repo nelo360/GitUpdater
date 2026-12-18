@@ -52,6 +52,8 @@ Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin
 Los archivos que git marca como modificados sin que su contenido haya cambiado (finales de línea con
 `core.autocrlf`) se refrescan solos antes del pull.
 
+El cuadro **Buscar** (`Ctrl+F`, `Esc` lo vacía) filtra la lista por nombre, carpeta o rama.
+
 ### Subir (push)
 
 **Subir pendientes…** lista los repositorios con commits sin subir y qué commits son; marcas uno o varios y los sube.

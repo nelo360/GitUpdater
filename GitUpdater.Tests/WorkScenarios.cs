@@ -15,6 +15,7 @@ static partial class Tests
 
     static async Task WorkScenarios(GitRunner git)
     {
+        SearchScenarios();
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
@@ -133,6 +134,14 @@ static partial class Tests
               && RepoSetup.FolderNameFor("https://host/a/b/") == "b");
         Check("clona en una carpeta nueva", (await setup.CloneAsync(new Uri(source).AbsoluteUri, dest)).Ok && File.Exists(Path.Combine(dest, "a.txt")));
         Check("no pisa una carpeta con cosas", !(await setup.CloneAsync(new Uri(source).AbsoluteUri, dest)).Ok);
+    }
+
+    static void SearchScenarios()
+    {
+        Console.WriteLine("\nBuscar en la lista");
+        var r = new RepoResult { Path = @"C:\proyectos\Mi-Web", Branch = "develop" };
+        Check("busca por nombre y por rama sin distinguir mayúsculas", RepoFilter.Matches(r, "web") && RepoFilter.Matches(r, "DEVEL") && RepoFilter.Matches(r, ""));
+        Check("con varias palabras tienen que estar todas", RepoFilter.Matches(r, "mi develop") && !RepoFilter.Matches(r, "mi main"));
     }
 
     static async Task DiffScenarios(GitRunner git)
