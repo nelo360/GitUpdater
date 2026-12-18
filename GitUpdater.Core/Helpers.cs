@@ -45,6 +45,25 @@ public static class RemoteUrl
     /// Convierte la dirección de un remoto (ssh, scp o https) en la página web del repositorio.
     /// Devuelve null si no es un servidor web (una carpeta local, por ejemplo).
     /// </summary>
+    /// <summary>
+    /// La misma dirección con el otro protocolo (SSH o HTTPS). Null si ya lo usa o no se sabe convertir
+    /// (carpetas locales, puertos propios, alias de SSH o usuarios distintos de «git»).
+    /// </summary>
+    public static string? ChangeProtocol(string remote, bool toSsh)
+    {
+        remote = remote.Trim().TrimEnd('/');
+        var pattern = toSsh
+            ? @"^https://(?:[^@/]+@)?(?<host>[\w\-]+(?:\.[\w\-]+)+)/(?<path>[^?#]+)$"
+            : @"^(?:git@(?<host>[\w\-]+(?:\.[\w\-]+)+):(?!/)|ssh://git@(?<host>[\w\-]+(?:\.[\w\-]+)+)/)(?<path>[^?#]+)$";
+        var m = Regex.Match(remote, pattern, RegexOptions.IgnoreCase);
+        if (!m.Success) return null;
+
+        var path = m.Groups["path"].Value;
+        if (path.EndsWith(".git", StringComparison.OrdinalIgnoreCase)) path = path[..^4];
+        var host = m.Groups["host"].Value;
+        return toSsh ? $"git@{host}:{path}.git" : $"https://{host}/{path}.git";
+    }
+
     public static string? ToWebUrl(string remote)
     {
         remote = remote.Trim();

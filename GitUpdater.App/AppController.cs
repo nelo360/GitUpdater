@@ -124,7 +124,7 @@ public sealed class AppController
         {
             var progress = new Progress<RunProgress>(p =>
             {
-                if (p.Last is not null) { Stamp(p.Last); lock (_gate) _live.Add(p.Last); }
+                if (p.Last is not null) { Stamp(p.Last); lock (_gate) { _live.RemoveAll(x => x.Path.Equals(p.Last.Path, StringComparison.OrdinalIgnoreCase)); _live.Add(p.Last); } }
                 ProgressChanged?.Invoke(this, p);
             });
             var report = await UpdateRunner.RunAsync(Settings.Clone(), git, trigger, progress, _cts.Token, mode);
@@ -286,8 +286,11 @@ public sealed class AppController
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
         var outcome = await u.LoginAsync(path, ct);
-        if (outcome.Ok) await CheckRepoAsync(path);
-        return outcome;
+        if (!outcome.Ok) return outcome;
+        await CheckRepoAsync(path);
+        var others = Results.Where(x => x.AuthFailed && !x.Path.Equals(path, StringComparison.OrdinalIgnoreCase)).Select(x => x.Path).ToList();
+        foreach (var other in others) await CheckRepoAsync(other, ct);
+        return others.Count == 0 ? outcome : new(true, $"{outcome.Message} Se han vuelto a comprobar otros {others.Count} que fallaban por el acceso.");
     }
 
     /// <summary>Añade el repositorio a las exclusiones y lo quita de la lista.</summary>

@@ -55,6 +55,17 @@ public sealed class RepoSetup
     private async Task<bool> ValidBranchNameAsync(string name, CancellationToken ct) =>
         !name.StartsWith('-') && (await _git.RunGlobalAsync(new[] { "check-ref-format", "--branch", name }, ct)).Ok;
 
+    /// <summary>Cambia la dirección de un remoto solo si antes se puede acceder a la nueva.</summary>
+    public async Task<ActionOutcome> ChangeRemoteAsync(string repo, string remote, string url, CancellationToken ct = default)
+    {
+        // Con HTTPS se deja que se abra el inicio de sesión; SSH no puede preguntar nada.
+        var test = await _git.RunAsync(repo, new[] { "ls-remote", "--heads", url }, ct, TimeSpan.FromMinutes(2),
+            interactive: url.StartsWith("https:", StringComparison.OrdinalIgnoreCase));
+        if (!test.Ok) return new(false, "Sin cambios, no se pudo acceder: " + Clean(test.Message));
+        var set = await Git(repo, ct, "remote", "set-url", remote, url);
+        return set.Ok ? new(true, "Cambiado") : new(false, "Sin cambios: " + Clean(set.Message));
+    }
+
     /// <summary>El nombre de carpeta que git pondría al clonar esa dirección.</summary>
     public static string FolderNameFor(string url)
     {

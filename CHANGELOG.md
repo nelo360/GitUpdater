@@ -1,5 +1,11 @@
 # Cambios
 
+## 0.1.8
+
+- Menos fallos de «faltan las credenciales»: primero se consulta un repositorio de cada servidor.
+- Al iniciar sesión se vuelven a comprobar los demás que fallaban por el acceso.
+- En Ajustes se puede preferir HTTPS o SSH, y cambiar los remotos existentes.
+
 ## 0.1.7
 
 - El instalador actualiza una instalación existente sin volver a preguntar, y cierra el programa si está abierto.

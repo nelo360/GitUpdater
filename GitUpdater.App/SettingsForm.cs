@@ -19,6 +19,8 @@ public sealed class SettingsForm : Form
     private readonly CheckBox _warnShutdown = new() { Text = "Al apagar o cerrar sesión, avisar si quedan commits sin subir", AutoSize = true };
     private readonly CheckBox _shutdownChanges = new() { Text = "Avisar también de los cambios sin commit", AutoSize = true, Margin = new Padding(22, 3, 3, 3) };
     private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
+    private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private readonly Button _convert = new() { Text = "Cambiar los remotos de mis repositorios…", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly ComboBox _notify = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
 
@@ -51,6 +53,14 @@ public sealed class SettingsForm : Form
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(600, 650);
 
+        _protocol.Items.AddRange(new object[] { "El de cada dirección", "HTTPS", "SSH" });
+        _protocol.SelectedIndexChanged += (_, _) => _convert.Enabled = _protocol.SelectedIndex > 0;
+        _convert.Click += (_, _) =>
+        {
+            if (_controller.Git is not { } git) return;
+            using var dlg = new ProtocolDialog(git, _controller.Results.Select(x => x.Path).ToList(), _protocol.SelectedIndex == (int)RemoteProtocol.Ssh);
+            dlg.ShowDialog(this);
+        };
         _notify.Items.AddRange(new object[] { "Nunca", "Solo si hay problemas", "Al terminar siempre" });
 
         // Una sola tabla: pestañas arriba (ocupan todo lo que sobra) y botones abajo.
@@ -181,6 +191,13 @@ public sealed class SettingsForm : Form
 
         flow.Controls.Add(Hint("Estos cambios se aplican al momento (son ajustes de git, no de GitUpdater)."));
         flow.Controls.Add(_accountStatus);
+
+        var protocol = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
+        protocol.Controls.Add(new Label { Text = "Protocolo preferido:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        protocol.Controls.Add(_protocol);
+        flow.Controls.Add(protocol);
+        flow.Controls.Add(Hint("Se usa al clonar desde GitUpdater. Los repositorios que ya tienes solo cambian con este botón:"));
+        flow.Controls.Add(_convert);
 
         var identity = new GroupBox { Text = "Tu identidad en git (se usa al hacer commits)", Width = 530, Height = 150, Margin = new Padding(0, 12, 0, 0) };
         var it = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 2, RowCount = 3 };
@@ -398,6 +415,7 @@ public sealed class SettingsForm : Form
         _runOnStart.Checked = _s.RunOnStart;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
         _notify.SelectedIndex = (int)_s.Notify;
+        _protocol.SelectedIndex = (int)_s.Protocol;
         _warnShutdown.Checked = _s.WarnOnShutdown;
         _shutdownChanges.Checked = _s.ShutdownIncludesChanges;
         _shutdownChanges.Enabled = _s.WarnOnShutdown;
@@ -429,6 +447,7 @@ public sealed class SettingsForm : Form
         _s.RunOnStart = _runOnStart.Checked;
         _s.IntervalHours = (int)_interval.Value;
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
+        _s.Protocol = (RemoteProtocol)Math.Max(0, _protocol.SelectedIndex);
         _s.WarnOnShutdown = _warnShutdown.Checked;
         _s.ShutdownIncludesChanges = _shutdownChanges.Checked;
         _s.DirtyWarningThreshold = (int)_threshold.Value;

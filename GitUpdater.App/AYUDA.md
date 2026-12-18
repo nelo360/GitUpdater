@@ -35,6 +35,12 @@ Haz clic con el **botón derecho** sobre la fila:
 - **Novedades:** lo que ha llegado a todos tus repositorios.
 - **Consola:** cada comando de git y su resultado.
 
+## Cuentas, HTTPS y SSH
+
+Cada servidor (GitHub, GitLab…) guarda sus propias credenciales, así que puedes usar cuentas distintas en cada uno. Para dos cuentas en el mismo servidor por HTTPS, pon el usuario en la dirección: `https://usuario@gitlab.com/grupo/repo.git`. Con SSH se hace con alias en el archivo `~/.ssh/config`.
+
+En **Ajustes > Cuenta de git** puedes preferir HTTPS o SSH y cambiar los remotos. Cada dirección nueva se prueba antes; si falla, no se toca. Para SSH necesitas tu clave dada de alta en el servidor.
+
 ## Al apagar el PC
 
 Si GitUpdater está en la bandeja y quedan commits sin subir, detiene el apagado y enseña cuáles. En la pantalla de Windows puedes apagar de todos modos o cancelar. No sube nada por su cuenta. Se configura en **Ajustes > Cuándo ejecutar**.

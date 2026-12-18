@@ -714,6 +714,8 @@ public sealed class MainForm : Form
         if (_c.Settings.Folders.FirstOrDefault(Directory.Exists) is { } first) pick.InitialDirectory = first;
         if (pick.ShowDialog(this) != DialogResult.OK) return;
 
+        if (_c.Settings.Protocol != RemoteProtocol.Any)
+            url = RemoteUrl.ChangeProtocol(url, _c.Settings.Protocol == RemoteProtocol.Ssh) ?? url;
         var folder = Path.Combine(pick.SelectedPath, RepoSetup.FolderNameFor(url));
         await RunActionAsync($"Clonar en {Shell.Shorten(folder)}", async ct =>
         {

@@ -16,6 +16,7 @@ static partial class Tests
     static async Task WorkScenarios(GitRunner git)
     {
         SearchScenarios();
+        await ProtocolScenarios(git);
         await PendingScenarios(git);
         await NewsScenarios(git);
         await DiffScenarios(git);
@@ -198,6 +199,25 @@ static partial class Tests
         var both = await PendingCheck.RunAsync(git, all, true, time);
         Check("los cambios sin commit solo si se piden", both[0].Changes == 1
               && PendingCheck.Reason(both) == "Quedan commits sin subir en 1 repositorio y cambios sin guardar en 1 repositorio.", PendingCheck.Reason(both));
+    }
+
+    static async Task ProtocolScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nHTTPS y SSH");
+        Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");
+        Check("de SSH a HTTPS", RemoteUrl.ChangeProtocol("git@github.com:ana/web.git", false) == "https://github.com/ana/web.git"
+              && RemoteUrl.ChangeProtocol("ssh://git@github.com/ana/web", false) == "https://github.com/ana/web.git");
+        Check("no toca lo que ya está, carpetas, puertos ni alias", new[] { "git@github.com:a/b.git", @"C:\repos\a", "https://servidor.local:8443/a/b" }
+              .All(u => RemoteUrl.ChangeProtocol(u, true) is null) && RemoteUrl.ChangeProtocol("git@github-trabajo:a/b.git", false) is null);
+
+        var origin = WorkRepo("protocolo-origen");
+        var repo = Path.Combine(_base, "protocolo");
+        G(_base, "clone", "-q", new Uri(origin).AbsoluteUri, repo);
+        var setup = new RepoSetup(git);
+        var bad = await setup.ChangeRemoteAsync(repo, "origin", new Uri(Path.Combine(_base, "no-existe")).AbsoluteUri);
+        Check("si la dirección nueva falla no se cambia", !bad.Ok && (await setup.GetRemoteAsync(repo))?.Url == new Uri(origin).AbsoluteUri);
+        var good = await setup.ChangeRemoteAsync(repo, "origin", origin);
+        Check("si responde, se cambia", good.Ok && (await setup.GetRemoteAsync(repo))?.Url == origin, good.Message);
     }
 
     static async Task DiffScenarios(GitRunner git)

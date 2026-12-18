@@ -61,6 +61,11 @@ Se recuerdan el tamaño de la ventana y el orden y ancho de las columnas.
 
 El cuadro **Buscar** (`Ctrl+F`, `Esc` lo vacía) filtra la lista por nombre, carpeta o rama.
 
+### Cuentas, HTTPS y SSH
+
+Las credenciales son independientes por servidor. En **Ajustes > Cuenta de git** se elige el protocolo preferido (para
+clonar) y se pueden cambiar los remotos existentes, probando antes cada dirección nueva.
+
 ### Al apagar
 
 Con la aplicación en la bandeja, si quedan commits sin subir en los repositorios de la lista, detiene el apagado o el

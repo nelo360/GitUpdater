@@ -3,6 +3,9 @@ using System.Text.Json.Serialization;
 
 namespace GitUpdater.Core;
 
+/// <summary>Protocolo preferido para los remotos; Any = el de cada dirección.</summary>
+public enum RemoteProtocol { Any, Https, Ssh }
+
 public enum NotifyMode { Never, OnProblems, Always }
 
 public sealed class AppSettings
@@ -34,6 +37,8 @@ public sealed class AppSettings
     /// <summary>Al apagar, avisar si quedan commits sin subir (y, si se pide, también cambios sin commit).</summary>
     public bool WarnOnShutdown { get; set; } = true;
     public bool ShutdownIncludesChanges { get; set; }
+
+    public RemoteProtocol Protocol { get; set; } = RemoteProtocol.Any;
 
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
@@ -71,6 +76,7 @@ public sealed class AppSettings
         Notify = Notify,
         WarnOnShutdown = WarnOnShutdown,
         ShutdownIncludesChanges = ShutdownIncludesChanges,
+        Protocol = Protocol,
         DirtyWarningThreshold = DirtyWarningThreshold,
         Parallelism = Parallelism,
     };

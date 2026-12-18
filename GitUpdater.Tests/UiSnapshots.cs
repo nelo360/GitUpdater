@@ -227,6 +227,14 @@ static class UiSnapshots
             controller.Results.Clear();
             controller.Results.AddRange(saved);
         }
+        G("remote", "add", "origin", "https://gitlab.com/ana/ejemplo.git");
+        using (var protocol = new ProtocolDialog(controller.Git!, new[] { sample }, ssh: true))
+        {
+            Show(protocol);
+            for (var i = 0; i < 200 && !protocol.Loading.IsCompleted; i++) Pump();
+            Save(protocol, Path.Combine(outDir, "28-protocolo.png"));
+        }
+        G("remote", "remove", "origin");
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
