@@ -39,6 +39,8 @@ static class UiSnapshots
         results[0].Behind = 0;
         results[0].NewCommits = new() { "3fc15c2 Arregla el menú móvil (Ana)", "8d0142a Actualiza dependencias (Luis)", "a1b2c3d Añade la página de contacto (Ana)" };
         results[1].Ahead = 2;
+        results[1].PushedAt = DateTime.Now.AddDays(-4);
+        results[2].PushedAt = DateTime.Now.AddHours(-5);
         results[0].PulledAt = DateTime.Now;                        // nbar: acaba de bajar cambios
         results[1].PulledAt = DateTime.Now.AddDays(-2).AddHours(-3); // garmin: bajó cambios hace dos días
         results[3].PulledAt = DateTime.Now.AddDays(-9);              // zeus

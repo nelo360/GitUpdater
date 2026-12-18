@@ -43,6 +43,9 @@ public sealed class AppSettings
     /// <summary>La consola enseña también las consultas internas de git.</summary>
     public bool ConsoleDetail { get; set; }
 
+    /// <summary>Orden de las columnas de la lista de repositorios, si el usuario lo ha cambiado.</summary>
+    public List<string> ColumnOrder { get; set; } = new();
+
     public AppSettings Clone() => new()
     {
         ConsoleVisible = ConsoleVisible,
@@ -112,6 +115,7 @@ public static class AppPaths
 
     /// <summary>Fecha del último pull con cambios de cada repositorio.</summary>
     public static string PullDatesFile => Path.Combine(DataDir, "pull-dates.json");
+    public static string PushDatesFile => Path.Combine(DataDir, "push-dates.json");
 }
 
 public static class Json

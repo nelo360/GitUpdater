@@ -43,6 +43,13 @@ static partial class Tests
         var missing = RepoBrowser.Remote(git, new Uri(Path.Combine(_base, "no-hay.git")).AbsoluteUri);
         Check("una dirección que no existe falla y no deja restos", !(await missing.RefreshAsync()).Ok && !Directory.Exists(missing.Folder));
 
+        var updater = new RepoUpdater(git, new AppSettings());
+        Check("sin ningún push no hay fecha", (await updater.CheckAsync(local)).PushedAt is null);
+        Commit(author, "subido.txt", "s\n", "cuarto");
+        G(author, "push", "-q");
+        var pushed = (await updater.CheckAsync(author)).PushedAt;
+        Check("lee del reflog la fecha del último push", pushed is { } p && (DateTime.Now - p).Duration() < TimeSpan.FromMinutes(2), pushed?.ToString());
+
         var rtf = MarkdownRtf.Convert("# A {b}\n\n**negrita** `x\\y` [web](https://example.com) <img src=x>\n\n```\n{\n```\n");
         Check("convierte el Markdown escapando las llaves", rtf.Contains(@"A \{b\}") && rtf.Contains(@"{\b negrita}") && rtf.Contains("https://example.com") && !rtf.Contains("<img"), rtf);
     }

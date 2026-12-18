@@ -6,6 +6,7 @@ namespace GitUpdater.App;
 public sealed class MainForm : Form
 {
     private const string PullColumn = "Pull";
+    private const string PushColumn = "Push";
     private const string DateFormat = "dd/MM/yyyy HH:mm";
 
     private readonly AppController _c;
@@ -132,6 +133,16 @@ public sealed class MainForm : Form
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Detalle", HeaderText = "Detalle", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Avisos", HeaderText = "Avisos", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24 });
 
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = PushColumn, HeaderText = "Último push", Width = 120, DisplayIndex = _grid.Columns[PullColumn]!.Index + 1, HeaderCell = { ToolTipText = "Fecha del último push hecho desde este equipo" } });
+
+        // Las columnas se reordenan arrastrando la cabecera, y el orden se recuerda.
+        _grid.AllowUserToOrderColumns = true;
+        var position = 0;
+        foreach (var name in _c.Settings.ColumnOrder)
+            if (_grid.Columns[name] is { } column) column.DisplayIndex = position++;
+        _grid.ColumnDisplayIndexChanged += (_, _) =>
+            _c.SaveColumnOrder(_grid.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList());
+
         // Las fechas y los números se ordenan como tales, no como texto.
         _grid.SortCompare += (_, e) =>
         {
@@ -140,6 +151,7 @@ public sealed class MainForm : Form
             switch (e.Column.Name)
             {
                 case PullColumn: e.SortResult = Nullable.Compare(a?.PulledAt, b?.PulledAt); break;
+                case PushColumn: e.SortResult = Nullable.Compare(a?.PushedAt, b?.PushedAt); break;
                 case "Subir": e.SortResult = (a?.Ahead ?? 0).CompareTo(b?.Ahead ?? 0); break;
                 case "Bajar": e.SortResult = (a?.Behind ?? 0).CompareTo(b?.Behind ?? 0); break;
                 default: return;
@@ -354,7 +366,8 @@ public sealed class MainForm : Form
         var i = _grid.Rows.Add(
             r.Status.Label(), Shell.Shorten(r.Path), r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
-            r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings));
+            r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings),
+            r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
         var row = _grid.Rows[i];
         row.Tag = r;
         row.DefaultCellStyle.BackColor = r.Status switch
@@ -391,6 +404,7 @@ public sealed class MainForm : Form
         var lines = new List<string> { r.Path, $"Estado: {r.Status.Label()}" + (r.Branch.Length > 0 ? $"   Rama: {r.Branch}" : "") };
         if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
+        if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Warnings.Count > 0) { lines.Add(""); lines.AddRange(r.Warnings.Select(w => "⚠ " + w)); }
         if (r.NewCommits.Count > 0)

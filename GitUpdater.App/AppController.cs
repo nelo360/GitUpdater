@@ -19,6 +19,8 @@ public sealed class AppController
     // Último pull con cambios de cada repositorio; se conserva entre ejecuciones.
     private readonly Dictionary<string, PullInfo> _pulls = new(StringComparer.OrdinalIgnoreCase);
     private bool _pullsDirty;
+    private readonly Dictionary<string, DateTime> _pushes = new(StringComparer.OrdinalIgnoreCase);
+    private bool _pushesDirty;
     private readonly object _gate = new(); // en la app los avisos llegan por el hilo de la interfaz; así tampoco dependemos de eso
 
     public AppSettings Settings { get; private set; }
@@ -48,6 +50,8 @@ public sealed class AppController
         LastRecord = HistoryStore.Load().FirstOrDefault();
 
         LoadPulls();
+        foreach (var (path, date) in Json.ReadFile<Dictionary<string, DateTime>>(AppPaths.PushDatesFile) ?? new())
+            _pushes[path] = date;
         foreach (var r in Results) Stamp(r); // resultados guardados de antes de que existiera la columna
         SavePulls();
     }
@@ -70,8 +74,16 @@ public sealed class AppController
         SettingsStore.Save(Settings);
     }
 
+    public void SaveColumnOrder(List<string> order)
+    {
+        if (Settings.ColumnOrder.SequenceEqual(order)) return;
+        Settings.ColumnOrder = order;
+        SettingsStore.Save(Settings);
+    }
+
     public void ApplySettings(AppSettings settings)
     {
+        settings.ColumnOrder = Settings.ColumnOrder; // se cambia arrastrando las columnas
         settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
         settings.ConsoleDetail = Settings.ConsoleDetail;
         settings.Normalize();
@@ -321,11 +333,24 @@ public sealed class AppController
         _pullsDirty = _pulls.Count > 0;
     }
 
+    /// <summary>Git borra el reflog con el tiempo: la fecha del último push se guarda aparte.</summary>
+    private void StampPush(RepoResult r)
+    {
+        var known = _pushes.TryGetValue(r.Path, out var date);
+        if (r.PushedAt is { } pushed && (!known || date < pushed))
+        {
+            _pushes[r.Path] = pushed;
+            _pushesDirty = true;
+        }
+        else if (known) r.PushedAt = date;
+    }
+
     /// <summary>Si el resultado trae un pull con cambios, lo recuerda; si no, le pone el último que se conoce.</summary>
     private void Stamp(RepoResult r)
     {
         lock (_gate)
         {
+            StampPush(r);
             if (r.PulledAt is { } date)
             {
                 if (!_pulls.TryGetValue(r.Path, out var known) || known.Date < date)
@@ -346,6 +371,11 @@ public sealed class AppController
     {
         lock (_gate)
         {
+            if (_pushesDirty)
+            {
+                Json.WriteFile(AppPaths.PushDatesFile, _pushes);
+                _pushesDirty = false;
+            }
             if (!_pullsDirty) return;
             Json.WriteFile(AppPaths.PullDatesFile, _pulls);
             _pullsDirty = false;

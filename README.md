@@ -38,7 +38,8 @@ y no deja ningún repositorio a medias. El push es siempre manual y nunca forzad
 | Omitido | Sin remoto, sin rama remota asociada, sin commits o con HEAD suelto |
 
 Columnas: **Por subir** y **Por bajar** (commits de diferencia con el servidor) y **Último pull** (cuándo se bajaron
-cambios por última vez; se conserva aunque las siguientes ejecuciones los encuentren al día). Al seleccionar un
+cambios por última vez; se conserva aunque las siguientes ejecuciones los encuentren al día) y **Último push** (el último hecho
+desde este equipo, con GitUpdater o con otro programa). Las columnas se reordenan arrastrando su cabecera y el orden se recuerda. Al seleccionar un
 repositorio, el panel de abajo enseña **qué commits trajo ese pull**.
 
 Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin guardar.

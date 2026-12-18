@@ -48,6 +48,7 @@ public sealed class RepoUpdater
         {
             var result = await core(repo, ct);
             result.Path = repo;
+            result.PushedAt = await LastPushAsync(repo, ct);
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
         }
@@ -59,6 +60,25 @@ public sealed class RepoUpdater
         {
             return new RepoResult { Path = repo, Status = RepoStatus.Error, Detail = ex.Message, SuggestedCommand = $"git -C \"{repo}\" status" };
         }
+    }
+
+    /// <summary>
+    /// Cuándo se hizo el último push desde esta copia. Git lo anota en el reflog de las ramas remotas
+    /// («update by push»), tanto si se subió desde aquí como desde un terminal o un editor.
+    /// </summary>
+    private async Task<DateTime?> LastPushAsync(string repo, CancellationToken ct)
+    {
+        var log = await Git(repo, ct, "log", "--walk-reflogs", "--date=unix", "--format=%gd%x1f%gs", "--remotes");
+        if (!log.Ok) return null;
+
+        long latest = 0;
+        foreach (var line in log.Lines)
+        {
+            // «refs/remotes/origin/main@{1700000000}<US>update by push»
+            var m = Regex.Match(line, @"@\{(\d+)\}\u001fupdate by push$");
+            if (m.Success && long.TryParse(m.Groups[1].Value, out var seconds) && seconds > latest) latest = seconds;
+        }
+        return latest == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(latest).LocalDateTime;
     }
 
     /// <summary>Comprobaciones previas comunes. Si devuelve un resultado, no hay nada más que hacer.</summary>
