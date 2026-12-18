@@ -72,12 +72,23 @@ static class UiSnapshots
             ActivityLog.Write(LogLevel.Warning, "laser", "⚠ 30 archivos con cambios sin guardar");
             ActivityLog.Write(LogLevel.Detail, "web", "$ git rev-parse HEAD");
             ActivityLog.Success("ejecución", "✓ Terminado en 14 s: 10 repositorios, 1 actualizados, 3 al día, 4 con problemas.");
-            Find<CheckBox>(main, c => c.Text == "Consola")!.Checked = true;
+            var menus = main.MainMenuStrip!.Items.Cast<ToolStripMenuItem>().ToList();
+            var consoleItem = menus.SelectMany(m => m.DropDownItems.OfType<ToolStripMenuItem>()).Single(i => i.Text == "Consola");
+            foreach (var menu in menus)
+            {
+                menu.ShowDropDown();
+                Pump();
+                using var bmp = new Bitmap(menu.DropDown.Width, menu.DropDown.Height);
+                menu.DropDown.DrawToBitmap(bmp, new Rectangle(Point.Empty, menu.DropDown.Size));
+                bmp.Save(Path.Combine(outDir, $"30-menu-{menus.IndexOf(menu) + 1}.png"), ImageFormat.Png);
+                menu.HideDropDown();
+            }
+            consoleItem.Checked = true;
             Pump();
             Find<ConsolePanel>(main)!.FlushNow();
             Pump();
             Save(main, Path.Combine(outDir, "1b-consola.png"));
-            Find<CheckBox>(main, c => c.Text == "Consola")!.Checked = false;
+            consoleItem.Checked = false;
             Pump();
 
             var tabs = Find<TabControl>(main)!;
@@ -238,6 +249,12 @@ static class UiSnapshots
             Save(protocol, Path.Combine(outDir, "28-protocolo.png"));
         }
         G("remote", "remove", "origin");
+        using (var clone = new CloneDialog("git@github.com:ana/ejemplo.git", Path.Combine(home, "Documents"), RemoteProtocol.Https))
+        {
+            Show(clone);
+            Console.WriteLine($"Clonar -> SSH pasado a HTTPS: {clone.Url == "https://github.com/ana/ejemplo.git"}; carpeta propuesta: {Path.GetFileName(clone.Folder) == "ejemplo"}");
+            Save(clone, Path.Combine(outDir, "29-clonar.png"));
+        }
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 

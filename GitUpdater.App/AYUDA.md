@@ -4,7 +4,7 @@ GitUpdater actualiza todos tus repositorios a la vez y te avisa de los que neces
 
 ## Para empezar
 
-1. En **Ajustes** elige las carpetas donde están tus repositorios.
+1. En **Herramientas > Ajustes** elige las carpetas donde están tus repositorios.
 2. Pulsa **Comprobar** para ver cómo están, sin cambiar nada, o **Actualizar ahora** para bajar los cambios.
 3. Al cerrar la ventana, la aplicación sigue en la bandeja. Se cierra con **Salir** en el menú de su icono.
 
@@ -28,12 +28,16 @@ Haz clic con el **botón derecho** sobre la fila:
 - **Stash:** guardar cambios a medias y recuperarlos.
 - **Subir (push)** y **Resolver:** para lo que está pendiente o bloqueado.
 
-## Otros botones
+## Botones y menús
 
 - **Subir pendientes:** enseña qué se va a subir antes de hacerlo.
-- **Explorar remoto:** mira un repositorio por su dirección y clónalo si te interesa.
-- **Novedades:** lo que ha llegado a todos tus repositorios.
-- **Consola:** cada comando de git y su resultado.
+- **Repositorio > Nuevo:** crea o inicializa uno.
+- **Repositorio > Clonar:** pega la dirección (HTTPS o SSH) y elige la carpeta.
+- **Repositorio > Explorar remoto:** mira un repositorio por su dirección y clónalo si te interesa.
+- **Ver > Novedades:** lo que ha llegado a todos tus repositorios.
+- **Ver > Consola:** cada comando de git y su resultado.
+
+Los bordes de la consola y del panel de detalle se arrastran para cambiar su alto.
 
 ## Cuentas, HTTPS y SSH
 

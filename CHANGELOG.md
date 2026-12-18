@@ -1,5 +1,12 @@
 # Cambios
 
+## 0.1.10
+
+- Clonar desde una dirección HTTPS o SSH (Repositorio > Clonar…).
+- Barra de menús; quedan como botones Actualizar, Comprobar, Subir pendientes y Cancelar.
+- El panel de detalle se puede redimensionar, y se recuerda su alto y el de la consola.
+- El botón «Copiar» de la consola queda alineado con los demás.
+
 ## 0.1.9
 
 - Corregido: al apagar salía un error de git.exe y no se avisaba. Ahora lo pendiente se calcula de antemano.

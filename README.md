@@ -5,7 +5,7 @@ por subir y te deja subirlos, todo con un resumen de lo que ha pasado.
 
 ## Versión y ayuda
 
-La versión actual es la que figura en [CHANGELOG.md](CHANGELOG.md). Dentro del programa, el botón **Ayuda** (`F1`) tiene la
+La versión actual es la que figura en [CHANGELOG.md](CHANGELOG.md). Dentro del programa, el menú **Ayuda** (`F1`) tiene la
 ayuda, los cambios de cada versión y la información del equipo.
 
 ## Instalar
@@ -85,7 +85,7 @@ Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierd
 
 ### Crear repositorios, commits y remoto
 
-- **Nuevo repositorio…**: elige una carpeta (nueva o con archivos), la rama inicial, si crear un `README.md` y si hacer
+- **Repositorio > Nuevo…**: elige una carpeta (nueva o con archivos), la rama inicial, si crear un `README.md` y si hacer
   un primer commit con lo que haya. Opcionalmente asigna ya el remoto `origin` y sube la rama.
 - **Hacer commit…** (botón derecho): marca los archivos que entran (todos por defecto) y escribe el mensaje.
   **Descartar…** quita los cambios de un archivo; lo quitado queda en el stash, así que se puede recuperar.
@@ -95,7 +95,7 @@ Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierd
 
 ### Novedades
 
-El botón **Novedades…** junta en una lista los commits que han llegado a tus repositorios hoy, en los últimos 7 días o en
+**Ver > Novedades…** junta en una lista los commits que han llegado a tus repositorios hoy, en los últimos 7 días o en
 los últimos 30. Usa lo ya descargado (pulsa antes *Comprobar* o *Actualizar ahora*); doble clic enseña los cambios.
 
 ### Leer el historial y el README
@@ -106,7 +106,7 @@ Botón derecho → **Ver historial y README…** abre una ventana con el README 
 
 En esa ventana, **Clonar a mi equipo…** clona el repositorio en la carpeta que elijas y lo añade a la lista.
 
-**Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
+**Repositorio > Explorar remoto…** hace lo mismo con cualquier dirección, sin clonarla en tus carpetas: se descarga solo el historial
 (y el README) a `%AppData%\GitUpdater\explorar`, donde se borra a los 14 días sin usarse.
 
 ### Ver los cambios
@@ -142,7 +142,7 @@ remotas que ya no existen—, o **iniciar sesión / probar acceso**); actualizar
 
 ## Consola de actividad
 
-El botón **Consola** (o `Ctrl+Ñ`) despliega abajo un registro en vivo de todo lo que hace la aplicación: cada comando de git
+**Ver > Consola** (o `Ctrl+Ñ`) despliega abajo un registro en vivo de todo lo que hace la aplicación: cada comando de git
 con su salida y su resultado (`✓ listo (1,2 s)` / `✗ código 1`), las descargas con su avance y verificación, y el resultado de
 cada repositorio. Las consultas internas (rev-parse, status…) se ocultan salvo que marques **Detalle**. Se puede filtrar a
 avisos y errores, copiar, limpiar y abrir la carpeta de registros.

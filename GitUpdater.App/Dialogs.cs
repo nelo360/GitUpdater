@@ -499,3 +499,98 @@ public sealed class ProgressDialog : Form
 
     public void SetTitle(string text) { _title = text; _label.Text = text; }
 }
+
+/// <summary>Clona un repositorio a partir de su dirección HTTPS o SSH.</summary>
+public sealed class CloneDialog : Form
+{
+    private readonly TextBox _url = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
+    private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Anchor = AnchorStyles.Left };
+    private readonly TextBox _parent = new() { Dock = DockStyle.Fill };
+    private readonly TextBox _name = new() { Dock = DockStyle.Fill };
+    private readonly Label _preview = new() { AutoSize = true, ForeColor = SystemColors.GrayText, MaximumSize = new Size(440, 0), Margin = new Padding(3, 8, 3, 3) };
+    private string _suggestedName = "";
+
+    /// <summary>La dirección que se va a clonar, ya con el protocolo elegido.</summary>
+    public string Url
+    {
+        get
+        {
+            var url = _url.Text.Trim();
+            return _protocol.SelectedIndex == 0 ? url : RemoteUrl.ChangeProtocol(url, _protocol.SelectedIndex == 2) ?? url;
+        }
+    }
+
+    public string Folder => Path.Combine(_parent.Text.Trim(), _name.Text.Trim());
+
+    public CloneDialog(string url, string parent, RemoteProtocol preferred)
+    {
+        DialogKit.Setup(this, "Clonar repositorio", new Size(640, 270));
+        _protocol.Items.AddRange(new object[] { "El de la dirección", "HTTPS", "SSH" });
+        _protocol.SelectedIndex = (int)preferred;
+        _parent.Text = parent;
+
+        var browse = DialogKit.Btn("Examinar…");
+        browse.Click += (_, _) =>
+        {
+            using var pick = new FolderBrowserDialog { Description = "Elige dónde clonar (se creará una carpeta dentro)", UseDescriptionForTitle = true, ShowNewFolderButton = true };
+            if (Directory.Exists(_parent.Text)) pick.InitialDirectory = _parent.Text;
+            if (pick.ShowDialog(this) == DialogResult.OK) _parent.Text = pick.SelectedPath;
+        };
+
+        var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 0, Padding = new Padding(12, 12, 12, 0) };
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        void Row(string label, Control field, Control? extra = null)
+        {
+            var row = table.RowCount++;
+            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            table.Controls.Add(DialogKit.Lbl(label), 0, row);
+            table.Controls.Add(field, 1, row);
+            if (extra is not null) table.Controls.Add(extra, 2, row);
+            else table.SetColumnSpan(field, 2);
+        }
+        Row("Dirección:", _url);
+        Row("Protocolo:", _protocol);
+        Row("Clonar en:", _parent, browse);
+        Row("Nombre de la carpeta:", _name);
+        Row("", _preview);
+
+        var ok = DialogKit.Btn("Clonar");
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        AcceptButton = ok;
+        CancelButton = cancel;
+        ok.Click += (_, _) => Accept();
+        Controls.Add(table);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+
+        _url.TextChanged += (_, _) => Sync();
+        _protocol.SelectedIndexChanged += (_, _) => Sync();
+        _parent.TextChanged += (_, _) => Sync();
+        _name.TextChanged += (_, _) => Sync();
+        _url.Text = url;
+        Sync();
+    }
+
+    private void Sync()
+    {
+        // El nombre de la carpeta sigue a la dirección mientras no se haya escrito otro.
+        if (_name.Text == _suggestedName)
+        {
+            _suggestedName = _url.Text.Trim().Length > 0 ? RepoSetup.FolderNameFor(_url.Text) : "";
+            if (_name.Text != _suggestedName) _name.Text = _suggestedName;
+        }
+        _preview.Text = _url.Text.Trim().Length == 0 || _name.Text.Trim().Length == 0 ? "" : $"Se clonará {Url}\nen {Folder}";
+    }
+
+    private void Accept()
+    {
+        var name = _name.Text.Trim();
+        var reason = RepoSetup.ValidateRemote("origin", _url.Text.Trim())
+            ?? (!Path.IsPathFullyQualified(_parent.Text.Trim()) ? "Indica la ruta completa de la carpeta donde clonar." : null)
+            ?? (name.Length == 0 || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ? "El nombre de la carpeta no es válido." : null)
+            ?? (File.Exists(Folder) || Directory.Exists(Folder) && Directory.EnumerateFileSystemEntries(Folder).Any() ? $"'{Folder}' ya existe y no está vacía." : null);
+        if (reason is not null) { DialogKit.Warn(this, reason); return; }
+        DialogResult = DialogResult.OK;
+    }
+}

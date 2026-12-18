@@ -59,6 +59,9 @@ public sealed class AppSettings
     public int WindowWidth { get; set; }
     public int WindowHeight { get; set; }
     public bool WindowMaximized { get; set; }
+    /// <summary>Alto del panel de detalle y de la consola; 0 = el de serie.</summary>
+    public int DetailHeight { get; set; }
+    public int ConsoleHeight { get; set; }
     public Dictionary<string, float> ColumnWidths { get; set; } = new();
 
     public AppSettings Clone() => new()

@@ -34,7 +34,7 @@ public sealed class ConsolePanel : Panel
         BackColor = SystemColors.Control;
 
         var title = new Label { Text = "Consola de actividad", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 0, 0) };
-        var copy = new Button { Text = "Copiar", AutoSize = true, Margin = new Padding(12, 0, 0, 0) };
+        var copy = new Button { Text = "Copiar", AutoSize = true, Margin = new Padding(12, 3, 3, 3) }; // mismo margen vertical que los demás
         var clear = new Button { Text = "Limpiar", AutoSize = true };
         var open = new Button { Text = "Abrir registro", AutoSize = true };
         var hide = new Button { Text = "Ocultar", AutoSize = true };

@@ -14,15 +14,18 @@ public sealed class MainForm : Form
     private readonly Button _run = new() { Text = "Actualizar ahora", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _check = new() { Text = "Comprobar", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
     private readonly Button _pushAll = new() { Text = "Subir pendientes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    private readonly Button _newRepo = new() { Text = "Nuevo repositorio…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    private readonly CheckBox _consoleToggle = new() { Text = "Consola", Appearance = Appearance.Button, AutoSize = false, Size = new Size(84, 28), TextAlign = ContentAlignment.MiddleCenter };
+    private readonly ToolStripMenuItem _clone = new("Clonar…");
+    private readonly ToolStripMenuItem _newRepo = new("Nuevo…");
+    private readonly ToolStripMenuItem _consoleToggle = new("Consola") { CheckOnClick = true, ShortcutKeyDisplayString = "Ctrl+Ñ" };
+    private readonly ToolStripMenuItem _miOnlyAttention = new("Solo lo que necesita atención") { CheckOnClick = true };
     private readonly ConsolePanel _console = new() { Dock = DockStyle.Bottom, Height = 220 };
     private readonly Splitter _consoleSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 120, MinSize = 80 };
-    private readonly Button _news = new() { Text = "Novedades…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    private readonly Button _explore = new() { Text = "Explorar remoto…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-    private readonly Button _help = new() { Text = "Ayuda", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly ToolStripMenuItem _news = new("Novedades…");
+    private readonly ToolStripMenuItem _explore = new("Explorar remoto…");
+    private readonly ToolStripMenuItem _help = new("Ayuda") { ShortcutKeyDisplayString = "F1" };
+    private readonly ToolStripMenuItem _about = new("Información");
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
-    private readonly Button _settings = new() { Text = "Ajustes…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+    private readonly ToolStripMenuItem _settings = new("Ajustes…");
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
     private readonly TextBox _search = new() { Width = 280, PlaceholderText = "Buscar repositorio o rama…  (Ctrl+F)", Margin = new Padding(3, 5, 3, 3) };
     private readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 5, Visible = false, Style = ProgressBarStyle.Continuous };
@@ -30,7 +33,8 @@ public sealed class MainForm : Form
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView _grid = new();
-    private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
+    private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Bottom, Height = 150, BackColor = SystemColors.Window };
+    private readonly Splitter _detailSplitter = new() { Dock = DockStyle.Bottom, Height = 5, MinExtra = 90, MinSize = 50 };
     private readonly ListView _history = new() { View = View.Details, FullRowSelect = true, HideSelection = false, Dock = DockStyle.Fill, MultiSelect = false };
     private readonly TextBox _historyDetail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
 
@@ -74,19 +78,27 @@ public sealed class MainForm : Form
     private void BuildLayout()
     {
         var top = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, Padding = new Padding(8, 8, 8, 6), WrapContents = true };
-        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _newRepo, _explore, _news, _cancel, _settings, _consoleToggle, _help });
+        top.Controls.AddRange(new Control[] { _run, _check, _pushAll, _cancel });
+
+        // Lo diario queda en los botones; el resto, en los menús.
+        var menuBar = new MenuStrip { Dock = DockStyle.Top, BackColor = SystemColors.Control };
+        ToolStripMenuItem Menu(string text, params ToolStripItem[] items) => new(text, null, items);
+        menuBar.Items.AddRange(new ToolStripItem[]
+        {
+            Menu("&Repositorio", _newRepo, _clone, _explore),
+            Menu("&Ver", _consoleToggle, _news, new ToolStripSeparator(), _miOnlyAttention),
+            Menu("&Herramientas", _settings),
+            Menu("A&yuda", _help, _about),
+        });
 
         var repos = new TabPage("Repositorios");
-        var table = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, ColumnCount = 1 };
-        var filters = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Margin = Padding.Empty };
+        var filters = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
         filters.Controls.AddRange(new Control[] { _search, _onlyAttention });
-        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        table.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        table.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
-        table.Controls.Add(filters, 0, 0);
-        table.Controls.Add(_grid, 0, 1);
-        table.Controls.Add(_detail, 0, 2);
-        repos.Controls.Add(table);
+        // El divisor cambia el alto del detalle; la lista ocupa el resto.
+        repos.Controls.Add(_grid);
+        repos.Controls.Add(_detailSplitter);
+        repos.Controls.Add(_detail);
+        repos.Controls.Add(filters);
 
         var hist = new TabPage("Historial");
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
@@ -111,6 +123,8 @@ public sealed class MainForm : Form
         Controls.Add(bottom);
         Controls.Add(_bar);
         Controls.Add(top);
+        Controls.Add(menuBar);
+        MainMenuStrip = menuBar;
 
         new ToolTip().SetToolTip(_check, "Consulta el servidor y cuenta los commits por subir y por bajar, sin cambiar nada");
         new ToolTip().SetToolTip(_pushAll, "Sube los commits que aún no están en el servidor (te enseña antes qué se va a enviar)");
@@ -129,6 +143,11 @@ public sealed class MainForm : Form
         }
         if (s.WindowMaximized) WindowState = FormWindowState.Maximized;
 
+        // Altos de los paneles, sin dejar que se coman la pantalla si se guardaron en un monitor mayor.
+        var half = (Screen.PrimaryScreen?.WorkingArea.Height ?? 1080) / 2;
+        if (s.DetailHeight > 0) _detail.Height = Math.Clamp(s.DetailHeight, 50, half);
+        if (s.ConsoleHeight > 0) _console.Height = Math.Clamp(s.ConsoleHeight, 80, half);
+
         foreach (DataGridViewColumn column in _grid.Columns)
         {
             if (!s.ColumnWidths.TryGetValue(column.Name, out var width) || width <= 0) continue;
@@ -143,7 +162,7 @@ public sealed class MainForm : Form
         var columns = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name,
             c => c.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? c.FillWeight : c.Width);
         var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
-        _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns);
+        _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns, _detail.Height, _console.Height);
     }
 
     // Se guarda también al cerrar a la bandeja (la ventana solo se oculta) y al salir.
@@ -307,19 +326,23 @@ public sealed class MainForm : Form
         _check.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
         _pushAll.Click += async (_, _) => await PushAsync(_c.Results);
         _newRepo.Click += async (_, _) => await NewRepoAsync();
+        _clone.Click += async (_, _) => await CloneAsync("");
         _news.Click += (_, _) =>
         {
             if (_c.Git is not { } git) return;
             new NewsForm(new NewsReader(git), _c.Results.Select(r => r.Path).ToList()).Show();
         };
         _help.Click += (_, _) => OpenHelp();
+        _about.Click += (_, _) => OpenHelp(HelpForm.InfoTab);
         _explore.Click += async (_, _) => await ExploreAsync();
         _consoleToggle.CheckedChanged += (_, _) => SetConsoleVisible(_consoleToggle.Checked);
         _console.HideRequested += (_, _) => _consoleToggle.Checked = false;
         _console.DetailChanged += (_, _) => _c.SaveConsolePrefs(_consoleToggle.Checked, _console.ShowDetail);
         _cancel.Click += (_, _) => { _c.Cancel(); _actionCts?.Cancel(); };
         _settings.Click += (_, _) => OpenSettings();
-        _onlyAttention.CheckedChanged += (_, _) => ReloadGrid();
+        // La casilla de la lista y la opción del menú son el mismo filtro.
+        _onlyAttention.CheckedChanged += (_, _) => { _miOnlyAttention.Checked = _onlyAttention.Checked; ReloadGrid(); };
+        _miOnlyAttention.CheckedChanged += (_, _) => _onlyAttention.Checked = _miOnlyAttention.Checked;
         _search.TextChanged += (_, _) => ReloadGrid();
         _search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; } };
 
@@ -334,6 +357,8 @@ public sealed class MainForm : Form
                 _grid.Rows[e.RowIndex].Selected = true;
             }
         };
+        // Al agrandar la consola se respeta el detalle y queda sitio para algunas filas.
+        _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detail.Height + 150;
         _history.SelectedIndexChanged += (_, _) => ShowHistoryDetail();
 
         _c.RunStarted += (_, _) =>
@@ -385,7 +410,7 @@ public sealed class MainForm : Form
 
     private void SetRunningState(bool running)
     {
-        _run.Enabled = _check.Enabled = _pushAll.Enabled = _newRepo.Enabled = _settings.Enabled = !running;
+        _run.Enabled = _check.Enabled = _pushAll.Enabled = _newRepo.Enabled = _clone.Enabled = _settings.Enabled = !running;
         _cancel.Enabled = running;
     }
 
@@ -652,9 +677,10 @@ public sealed class MainForm : Form
     private HelpForm? _helpForm;
 
     /// <summary>Una sola ventana de ayuda, que no bloquea la principal.</summary>
-    public void OpenHelp()
+    public void OpenHelp(int tab = 0)
     {
         if (_helpForm is null || _helpForm.IsDisposed) _helpForm = new HelpForm(_c.Git);
+        _helpForm.SelectTab(tab);
         _helpForm.Show();
         _helpForm.Activate();
     }
@@ -664,12 +690,7 @@ public sealed class MainForm : Form
         if (!CanFocus) return; // ya hay un cuadro abierto
         if (_c.Git is null && !await GitSetup.OfferInstallAsync(this, _c)) return;
 
-        // Si en el portapapeles hay una dirección de repositorio, se propone.
-        var clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
-        var looksLikeRepo = (clip.StartsWith("https://") || clip.StartsWith("git@") || clip.StartsWith("ssh://"))
-                            && RepoSetup.ValidateRemote("origin", clip) is null;
-
-        using var dlg = new ExploreDialog(looksLikeRepo ? clip : "");
+        using var dlg = new ExploreDialog(RepoUrlInClipboard());
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         OpenBrowser(git => RepoBrowser.Remote(git, dlg.Url));
     }
@@ -700,9 +721,19 @@ public sealed class MainForm : Form
         await PushAsync(_c.Results);
     }
 
-    /// <summary>Clona en una carpeta que elija el usuario y añade el repositorio a la lista.</summary>
+    /// <summary>La dirección de repositorio que haya en el portapapeles, para proponerla; vacío si no hay.</summary>
+    private static string RepoUrlInClipboard()
+    {
+        var clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+        var looksLikeRepo = (clip.StartsWith("https://") || clip.StartsWith("git@") || clip.StartsWith("ssh://"))
+                            && RepoSetup.ValidateRemote("origin", clip) is null;
+        return looksLikeRepo ? clip : "";
+    }
+
+    /// <summary>Pide la dirección (si no viene dada) y la carpeta, clona y añade el repositorio a la lista.</summary>
     private async Task CloneAsync(string url)
     {
+        if (_c.Git is null && !await GitSetup.OfferInstallAsync(this, _c)) return;
         if (_c.Git is not { } git) return;
         Activate();
         if (IsBusy || _c.IsRunning)
@@ -710,16 +741,14 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "Hay otra acción en marcha. Espera a que termine.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        using var pick = new FolderBrowserDialog { Description = "Elige dónde clonar (se creará una carpeta dentro)", UseDescriptionForTitle = true, ShowNewFolderButton = true };
-        if (_c.Settings.Folders.FirstOrDefault(Directory.Exists) is { } first) pick.InitialDirectory = first;
-        if (pick.ShowDialog(this) != DialogResult.OK) return;
+        var parent = _c.Settings.Folders.FirstOrDefault(Directory.Exists) ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+        using var dlg = new CloneDialog(url.Length > 0 ? url : RepoUrlInClipboard(), parent, _c.Settings.Protocol);
+        if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
-        if (_c.Settings.Protocol != RemoteProtocol.Any)
-            url = RemoteUrl.ChangeProtocol(url, _c.Settings.Protocol == RemoteProtocol.Ssh) ?? url;
-        var folder = Path.Combine(pick.SelectedPath, RepoSetup.FolderNameFor(url));
+        var (source, folder) = (dlg.Url, dlg.Folder);
         await RunActionAsync($"Clonar en {Shell.Shorten(folder)}", async ct =>
         {
-            var outcome = await new RepoSetup(git).CloneAsync(url, folder, ct);
+            var outcome = await new RepoSetup(git).CloneAsync(source, folder, ct);
             if (outcome.Ok) await _c.CheckRepoAsync(folder, ct);
             return outcome;
         });

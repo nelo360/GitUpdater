@@ -8,6 +8,9 @@ public sealed class HelpForm : Form
 {
     public static string Version => typeof(HelpForm).Assembly.GetName().Version?.ToString(3) ?? "?";
 
+    public const int InfoTab = 2;
+
+    private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly TextBox _info = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window };
 
     /// <summary>Termina cuando se ha preguntado a git su versión.</summary>
@@ -23,9 +26,8 @@ public sealed class HelpForm : Form
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
 
-        var tabs = new TabControl { Dock = DockStyle.Fill };
-        tabs.TabPages.Add(MarkdownPage("Ayuda", "AYUDA.md"));
-        tabs.TabPages.Add(MarkdownPage("Cambios", "CHANGELOG.md"));
+        _tabs.TabPages.Add(MarkdownPage("Ayuda", "AYUDA.md"));
+        _tabs.TabPages.Add(MarkdownPage("Cambios", "CHANGELOG.md"));
 
         var info = new TabPage("Información") { BackColor = SystemColors.Window, Padding = new Padding(16) };
         var logs = new Button { Text = "Abrir la carpeta de datos", AutoSize = true, Dock = DockStyle.Left };
@@ -34,12 +36,14 @@ public sealed class HelpForm : Form
         bottom.Controls.Add(logs);
         info.Controls.Add(_info);
         info.Controls.Add(bottom);
-        tabs.TabPages.Add(info);
-        Controls.Add(tabs);
+        _tabs.TabPages.Add(info);
+        Controls.Add(_tabs);
 
         ShowInfo(git is null ? "no encontrado" : "…", git?.Executable);
         Shown += (_, _) => Loading = ReadGitAsync(git);
     }
+
+    public void SelectTab(int index) => _tabs.SelectedIndex = index;
 
     private async Task ReadGitAsync(GitRunner? git)
     {

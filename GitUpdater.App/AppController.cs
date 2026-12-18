@@ -81,8 +81,9 @@ public sealed class AppController
         SettingsStore.Save(Settings);
     }
 
-    public void SaveLayout(Size window, bool maximized, Dictionary<string, float> columns)
+    public void SaveLayout(Size window, bool maximized, Dictionary<string, float> columns, int detailHeight = 0, int consoleHeight = 0)
     {
+        (Settings.DetailHeight, Settings.ConsoleHeight) = (detailHeight, consoleHeight);
         Settings.WindowWidth = window.Width;
         Settings.WindowHeight = window.Height;
         Settings.WindowMaximized = maximized;
@@ -95,6 +96,7 @@ public sealed class AppController
         settings.ColumnOrder = Settings.ColumnOrder; // se cambia arrastrando las columnas
         (settings.WindowWidth, settings.WindowHeight, settings.WindowMaximized, settings.ColumnWidths) =
             (Settings.WindowWidth, Settings.WindowHeight, Settings.WindowMaximized, Settings.ColumnWidths);
+        (settings.DetailHeight, settings.ConsoleHeight) = (Settings.DetailHeight, Settings.ConsoleHeight);
         settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
         settings.ConsoleDetail = Settings.ConsoleDetail;
         settings.Normalize();
