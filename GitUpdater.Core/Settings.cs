@@ -46,6 +46,12 @@ public sealed class AppSettings
     /// <summary>Orden de las columnas de la lista de repositorios, si el usuario lo ha cambiado.</summary>
     public List<string> ColumnOrder { get; set; } = new();
 
+    /// <summary>Tamaño de la ventana y ancho de las columnas tal como los dejó el usuario.</summary>
+    public int WindowWidth { get; set; }
+    public int WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
+    public Dictionary<string, float> ColumnWidths { get; set; } = new();
+
     public AppSettings Clone() => new()
     {
         ConsoleVisible = ConsoleVisible,

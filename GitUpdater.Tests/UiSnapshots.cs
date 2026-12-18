@@ -84,6 +84,17 @@ static class UiSnapshots
             tabs.SelectedIndex = 1;
             Pump();
             Save(main, Path.Combine(outDir, "2-historial.png"));
+
+            // El tamaño y los anchos se recuerdan al abrir otra ventana
+            tabs.SelectedIndex = 0;
+            main.Size = new Size(1000, 600);
+            var grid = Find<DataGridView>(main)!;
+            grid.Columns["Rama"]!.Width = 180;
+            main.Close();
+            using var again = new MainForm(controller);
+            var same = again.Size == new Size(1000, 600) && Find<DataGridView>(again)!.Columns["Rama"]!.Width == 180;
+            Console.WriteLine($"Ventana y columnas recordadas: {same}");
+            controller.SaveLayout(Size.Empty, false, new()); // el resto de capturas, con el tamaño normal
         }
 
         var s = controller.Settings.Clone();

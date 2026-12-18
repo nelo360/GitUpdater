@@ -60,6 +60,7 @@ public sealed class MainForm : Form
         BuildMenu();
         BuildHistory();
         WireEvents();
+        RestoreLayout();
 
         ReloadGrid();
         ReloadHistory();
@@ -111,6 +112,43 @@ public sealed class MainForm : Form
 
         new ToolTip().SetToolTip(_check, "Consulta el servidor y cuenta los commits por subir y por bajar, sin cambiar nada");
         new ToolTip().SetToolTip(_pushAll, "Sube los commits que aún no están en el servidor (te enseña antes qué se va a enviar)");
+    }
+
+    // ── Tamaño de la ventana y de las columnas ───────────────────────────────────
+
+    private void RestoreLayout()
+    {
+        var s = _c.Settings;
+        if (s.WindowWidth > 0 && s.WindowHeight > 0)
+        {
+            var screen = Screen.PrimaryScreen?.WorkingArea.Size ?? new Size(1920, 1080);
+            Size = new Size(Math.Clamp(s.WindowWidth, MinimumSize.Width, Math.Max(MinimumSize.Width, screen.Width)),
+                            Math.Clamp(s.WindowHeight, MinimumSize.Height, Math.Max(MinimumSize.Height, screen.Height)));
+        }
+        if (s.WindowMaximized) WindowState = FormWindowState.Maximized;
+
+        foreach (DataGridViewColumn column in _grid.Columns)
+        {
+            if (!s.ColumnWidths.TryGetValue(column.Name, out var width) || width <= 0) continue;
+            // Las columnas que se estiran guardan su proporción; las fijas, su ancho.
+            if (column.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill) column.FillWeight = Math.Min(width, 1000);
+            else column.Width = (int)Math.Clamp(width, 30, 2000);
+        }
+    }
+
+    private void SaveLayout()
+    {
+        var columns = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name,
+            c => c.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? c.FillWeight : c.Width);
+        var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
+        _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns);
+    }
+
+    // Se guarda también al cerrar a la bandeja (la ventana solo se oculta) y al salir.
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        SaveLayout();
+        base.OnFormClosing(e);
     }
 
     private void BuildGrid()
