@@ -9,7 +9,7 @@ public sealed class TrayContext : ApplicationContext
     private readonly NotifyIcon _icon;
     private readonly System.Windows.Forms.Timer _interval = new();
     private readonly System.Windows.Forms.Timer _startTimer = new();
-    private readonly ToolStripMenuItem _runItem = new("Actualizar ahora");
+    private readonly TrayMenu _menu;
     private MainForm? _form;
     private bool _exiting;
 
@@ -20,25 +20,23 @@ public sealed class TrayContext : ApplicationContext
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath),
             Text = "GitUpdater",
             Visible = true,
-            ContextMenuStrip = BuildMenu(),
+            ContextMenuStrip = _menu = BuildMenu(),
         };
         _icon.DoubleClick += (_, _) => ShowWindow();
         _icon.BalloonTipClicked += (_, _) => ShowWindow();
 
-        _interval.Tick += async (_, _) => await _c.RunAsync("automática");
+        _interval.Tick += async (_, _) => { if (!_menu.Paused) await _c.RunAsync("automática"); };
         _c.SettingsChanged += (_, _) => ApplySchedule(firstTime: false);
-        _c.RunStarted += (_, _) => { _runItem.Enabled = false; _icon.Text = "GitUpdater — actualizando…"; };
-        _c.RunFinished += (_, r) => { _runItem.Enabled = true; OnFinished(r.Record); };
-        _c.RunCancelled += (_, _) => { _runItem.Enabled = true; SetTooltip(); };
+        _c.RunStarted += (_, _) => _icon.Text = "GitUpdater — actualizando…";
+        _c.RunFinished += (_, r) => OnFinished(r.Record);
+        _c.RunCancelled += (_, _) => SetTooltip();
         _c.GitMissing += (_, _) =>
         {
-            _runItem.Enabled = true;
             _icon.ShowBalloonTip(10000, "GitUpdater: falta git",
                 "No se encuentra git en este equipo. Abre GitUpdater para descargarlo e instalarlo.", ToolTipIcon.Warning);
         };
         _c.Failed += (_, msg) =>
         {
-            _runItem.Enabled = true;
             SetTooltip();
             _icon.ShowBalloonTip(8000, "GitUpdater", msg, ToolTipIcon.Warning);
         };
@@ -48,20 +46,19 @@ public sealed class TrayContext : ApplicationContext
         if (!background) ShowWindow();
     }
 
-    private ContextMenuStrip BuildMenu()
+    private TrayMenu BuildMenu() => new(_c, new TrayActions(
+        Open: ShowWindow,
+        Update: async () => await _c.RunAsync("manual"),
+        Check: async () => await _c.RunAsync("comprobación", RunMode.Check),
+        Push: async () => { ShowWindow(); await _form!.CheckAndPushAsync(); },
+        Cancel: () => { _c.Cancel(); _form?.CancelAction(); },
+        Explore: async () => { ShowWindow(); await _form!.ExploreAsync(); },
+        Settings: () => { ShowWindow(); _form!.OpenSettings(); },
+        PauseChanged: SetTooltip,
+        Exit: ExitApp))
     {
-        var menu = new ContextMenuStrip();
-        var open = new ToolStripMenuItem("Abrir GitUpdater");
-        open.Font = new Font(open.Font, FontStyle.Bold);
-        open.Click += (_, _) => ShowWindow();
-        _runItem.Click += async (_, _) => await _c.RunAsync("manual");
-        var checkItem = new ToolStripMenuItem("Comprobar (sin actualizar)");
-        checkItem.Click += async (_, _) => await _c.RunAsync("comprobación", RunMode.Check);
-        var exit = new ToolStripMenuItem("Salir");
-        exit.Click += (_, _) => ExitApp();
-        menu.Items.AddRange(new ToolStripItem[] { open, _runItem, checkItem, new ToolStripSeparator(), exit });
-        return menu;
-    }
+        WindowBusy = () => _form?.IsBusy == true,
+    };
 
     public void ShowWindow()
     {
@@ -104,7 +101,7 @@ public sealed class TrayContext : ApplicationContext
             _startTimer.Tick += async (_, _) =>
             {
                 _startTimer.Stop();
-                await _c.RunAsync("al iniciar");
+                if (!_menu.Paused) await _c.RunAsync("al iniciar");
             };
             _startTimer.Start();
         }
@@ -130,6 +127,7 @@ public sealed class TrayContext : ApplicationContext
         var text = _c.LastRunTime is { } t && rec is not null
             ? $"GitUpdater — {t:dd/MM HH:mm}: {rec.Problems} problemas, {rec.Updated} actualizados"
             : "GitUpdater";
+        if (_menu.Paused) text = "En pausa · " + text;
         _icon.Text = text.Length > 63 ? text[..63] : text; // límite de NotifyIcon.Text
     }
 

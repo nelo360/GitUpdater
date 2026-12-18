@@ -130,6 +130,24 @@ static class UiSnapshots
         using (var ex = new ExploreDialog())
         { Show(ex); Save(ex, Path.Combine(outDir, "12-explorar.png")); }
 
+        // Menú de la bandeja
+        Action nothing = () => { };
+        using (var menu = new TrayMenu(controller, new TrayActions(nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing, nothing)))
+        {
+            void Draw(string file)
+            {
+                menu.Show(new Point(-4000, 100));
+                Pump();
+                using var bmp = new Bitmap(menu.Width, menu.Height);
+                menu.DrawToBitmap(bmp, new Rectangle(Point.Empty, menu.Size));
+                bmp.Save(Path.Combine(outDir, file), ImageFormat.Png);
+                menu.Close();
+            }
+            Draw("13-bandeja.png");
+            menu.WindowBusy = () => true;
+            Draw("14-bandeja-ocupado.png");
+        }
+
         // Cuadros de diálogo nuevos
         var pushable = results.Where(r => r.CanPush).ToList();
         using (var push = new PushDialog(pushable.Select(r => new PushItem(r, Enumerable.Range(1, r.Ahead).Select(n => $"abc{n}de{n} Cambio número {n} (Nelo)").ToList())).ToList()))

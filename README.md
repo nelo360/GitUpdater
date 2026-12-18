@@ -48,6 +48,13 @@ Los archivos que git marca como modificados sin que su contenido haya cambiado (
 ### Subir (push)
 
 **Subir pendientes…** lista los repositorios con commits sin subir y qué commits son; marcas uno o varios y los sube.
+
+### Menú del icono de la bandeja
+
+Actualizar, comprobar y **Subir todo lo pendiente…** (comprueba antes los servidores y abre esa misma lista);
+**Cancelar** mientras hay algo en marcha; **Con problemas (n)** para abrir la carpeta o un terminal de los
+repositorios que fallan; **Explorar remoto…**, **Ajustes…** y **Pausar las actualizaciones automáticas** (hasta que
+lo desmarques o reinicies la aplicación).
 Si el servidor rechaza el push porque tiene cosas que tú no tienes, no se pierde nada: te lo explica.
 
 ### Crear repositorios, commits y remoto

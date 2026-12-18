@@ -569,8 +569,9 @@ public sealed class MainForm : Form
         MessageBox.Show(this, text, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    private async Task ExploreAsync()
+    public async Task ExploreAsync()
     {
+        if (!CanFocus) return; // ya hay un cuadro abierto
         if (_c.Git is null && !await GitSetup.OfferInstallAsync(this, _c)) return;
 
         // Si en el portapapeles hay una dirección de repositorio, se propone.
@@ -592,6 +593,21 @@ public sealed class MainForm : Form
             return;
         }
         new BrowseForm(create(git)).Show();
+    }
+
+    /// <summary>
+    /// «Subir todo lo pendiente» de la bandeja: primero consulta los servidores, para no fiarse de una
+    /// ejecución antigua, y después enseña qué se va a subir.
+    /// </summary>
+    public async Task CheckAndPushAsync()
+    {
+        // Con otra acción en marcha o un cuadro abierto, basta con haber mostrado la ventana.
+        if (_c.IsRunning || _actionCts is not null || !CanFocus) return;
+
+        var previous = _c.LastRunTime;
+        await _c.RunAsync("comprobación", RunMode.Check);
+        if (_c.LastRunTime == previous || !CanFocus) return; // cancelada, fallida o sin git
+        await PushAsync(_c.Results);
     }
 
     private async Task NewRepoAsync()
@@ -625,6 +641,11 @@ public sealed class MainForm : Form
     }
 
     private CancellationTokenSource? _actionCts;
+
+    /// <summary>Hay una acción en marcha lanzada desde la ventana.</summary>
+    public bool IsBusy => _actionCts is not null;
+
+    public void CancelAction() => _actionCts?.Cancel();
 
     /// <summary>Marca la ventana como ocupada: barra de progreso, texto del paso actual y botón Cancelar.</summary>
     private CancellationToken BeginBusy(string title)
@@ -692,8 +713,9 @@ public sealed class MainForm : Form
         if (ok) _c.ExcludeRepo(r.Path);
     }
 
-    private void OpenSettings()
+    public void OpenSettings()
     {
+        if (_c.IsRunning || IsBusy || !CanFocus) return;
         using var dlg = new SettingsForm(_c.Settings.Clone(), _c);
         if (dlg.ShowDialog(this) == DialogResult.OK) _c.ApplySettings(dlg.Result);
     }
