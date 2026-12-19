@@ -70,6 +70,17 @@ public sealed class GitRunner
         return null;
     }
 
+    /// <summary>
+    /// Para lo que pide el usuario contra un servidor (subir, enlazar): si el remoto es HTTP(S) deja que se abra el inicio
+    /// de sesión. Con SSH no, porque no habría dónde escribir la contraseña y se quedaría esperando.
+    /// </summary>
+    public async Task<GitResult> RunSigningInAsync(string repo, string remote, IEnumerable<string> args, CancellationToken ct = default)
+    {
+        var url = await RunAsync(repo, new[] { "remote", "get-url", "--push", remote }, ct);
+        var web = url.Ok && url.Text.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        return await RunAsync(repo, args, ct, TimeSpan.FromMinutes(10), interactive: web); // margen para iniciar sesión
+    }
+
     /// <summary>Ejecuta git sin repositorio concreto (ajustes globales, credenciales…).</summary>
     public Task<GitResult> RunGlobalAsync(IEnumerable<string> args, CancellationToken ct = default, string? stdin = null) =>
         RunAsync(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), args, ct, stdin: stdin);

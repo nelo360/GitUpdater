@@ -2,6 +2,7 @@
 
 ## 0.1.15
 
+- Al subir o enlazar un repositorio remoto se abre el inicio de sesión si faltan las credenciales (HTTPS), y «Iniciar sesión / probar acceso» comprueba también que puedas subir.
 - Comparar archivos y carpetas (Herramientas) y vista «Lado a lado» en los diffs. Solo en la versión completa.
 - El estado indica los cambios sin guardar («Al día · 6 sin guardar») y el panel de abajo tiene un enlace para verlos.
 - Al actualizar git se avisa si hay programas usándolo y, si el instalador falla, queda un registro con el motivo.

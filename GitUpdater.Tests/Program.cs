@@ -90,6 +90,8 @@ static partial class Tests
         File.WriteAllText(emptyConfig, "[init]\n\tdefaultBranch = main\n");
         Environment.SetEnvironmentVariable("GIT_CONFIG_GLOBAL", emptyConfig);
         Environment.SetEnvironmentVariable("GIT_CONFIG_NOSYSTEM", "1");
+        Environment.SetEnvironmentVariable("GIT_TERMINAL_PROMPT", "0"); // subir e iniciar sesión no deben abrir ventanas aquí
+        Environment.SetEnvironmentVariable("GCM_INTERACTIVE", "never");
         Environment.SetEnvironmentVariable("GIT_AUTHOR_NAME", "Test");
         Environment.SetEnvironmentVariable("GIT_AUTHOR_EMAIL", "test@example.invalid");
         Environment.SetEnvironmentVariable("GIT_COMMITTER_NAME", "Test");

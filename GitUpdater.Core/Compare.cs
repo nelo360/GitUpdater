@@ -108,7 +108,10 @@ public static class TextDiff
             if (path is not null && new FileInfo(path).Length > MaxBytes)
                 return new(Array.Empty<DiffRow>(), "Uno de los archivos pasa de 5 MB: no se compara línea a línea.");
 
-        var folder = Path.GetDirectoryName(Path.GetFullPath(left ?? right!))!;
+        left = left is null ? null : Path.GetFullPath(left);
+        right = right is null ? null : Path.GetFullPath(right);
+        // git se ejecuta desde una carpeta neutra: desde la de los archivos leería su «.git/config», que puede no valer.
+        var folder = Path.GetTempPath();
         // Sin programas externos ni conversiones: se comparan los archivos tal como están.
         var args = new List<string> { "-c", "core.autocrlf=false", "diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "--ignore-cr-at-eol", "-U1000000" };
         if (ignoreSpaces) args.Add("--ignore-space-change");

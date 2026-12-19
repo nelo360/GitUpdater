@@ -196,7 +196,7 @@ public sealed class RepoSetup
 
         if (fetch || pushFirst)
         {
-            var f = await Git(repo, ct, "fetch", "--prune", name);
+            var f = await _git.RunSigningInAsync(repo, name, new[] { "fetch", "--prune", name }, ct);
             if (!f.Ok)
             {
                 lines.Add((GitErrors.IsAuthFailure(f.Message)
@@ -220,7 +220,7 @@ public sealed class RepoSetup
             else if (!(await Git(repo, ct, "rev-parse", "--verify", "--quiet", "HEAD")).Ok) { lines.Add("No se subió nada: la rama aún no tiene commits."); ok = false; }
             else
             {
-                var push = await Git(repo, ct, "push", "-u", name, branch);
+                var push = await _git.RunSigningInAsync(repo, name, new[] { "push", "-u", name, branch }, ct);
                 if (push.Ok) lines.Add($"Rama '{branch}' subida y enlazada con {name}/{branch}.");
                 else
                 {

@@ -302,7 +302,7 @@ static class ExtraScenarios
         Check("remoto ssh de github -> página web", web == "https://github.com/propietario/proyecto", web);
 
         var login = await u.LoginAsync(Path.Combine(_zona, "c-adelantado"));
-        Check("probar acceso a un remoto accesible -> correcto", login.Ok, login.Message);
+        Check("probar acceso a un remoto accesible -> correcto", login.Ok && login.Message.Contains("leer y subir"), login.Message);
     }
 
     // ── Errores de acceso (servidor que pide usuario y contraseña) ───────────────
@@ -323,6 +323,16 @@ static class ExtraScenarios
 
         var o = await u.PushAsync(repo);
         Check("y al subir", !o.Ok && o.Message.Contains("credenciales"), o.Message);
+
+        // Como un repositorio público: se lee sin identificarse, pero para subir piden credenciales.
+        var sha = new string('1', 40);
+        using var open = new MiniHttp(request => request.Contains("git-receive-pack")
+            ? (401, "WWW-Authenticate: Basic realm=\"prueba\"\r\n", Array.Empty<byte>())
+            : (200, "Content-Type: text/plain\r\n", System.Text.Encoding.ASCII.GetBytes(
+                request.Contains("info/refs") ? sha + "\trefs/heads/main\n" : "ref: refs/heads/main\n")));
+        G(repo, "remote", "set-url", "origin", $"http://127.0.0.1:{open.Port}/publico.git");
+        var login = await u.LoginAsync(repo);
+        Check("probar acceso a un repositorio público sin credenciales -> no puede subir", !login.Ok && login.Message.Contains("pero no subir"), login.Message);
 
         Check("reconoce los mensajes típicos de git",
             GitErrors.IsAuthFailure("fatal: Authentication failed for 'https://x'") &&

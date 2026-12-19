@@ -356,7 +356,7 @@ public sealed class RepoUpdater
         if (remote.Length == 0 || merge.Length == 0)
             return new(false, $"La rama '{branch}' no sigue a ninguna rama remota, así que no sé dónde subirla.");
 
-        var push = await Git(repo, ct, "push", remote, $"HEAD:{merge}");
+        var push = await _git.RunSigningInAsync(repo, remote, new[] { "push", remote, $"HEAD:{merge}" }, ct);
         if (push.Ok) return new(true, $"Subido a {remote}/{merge.Replace("refs/heads/", "")}.");
 
         var msg = push.Message;
@@ -411,9 +411,20 @@ public sealed class RepoUpdater
     {
         var remote = await RemoteNameAsync(repo, ct);
         var r = await _git.RunAsync(repo, new[] { "ls-remote", "--heads", remote }, ct, TimeSpan.FromMinutes(3), interactive: true);
-        return r.Ok
-            ? new(true, $"Acceso correcto a '{remote}'. Las credenciales quedan guardadas por git.")
-            : new(false, "No se pudo acceder:\n" + Clean(r.Message));
+        if (!r.Ok) return new(false, "No se pudo acceder:\n" + Clean(r.Message));
+
+        // En un repositorio público la consulta funciona sin identificarse: solo una subida de prueba pide las credenciales.
+        var head = await Git(repo, ct, "symbolic-ref", "--quiet", "HEAD");
+        if (!head.Ok || !(await Git(repo, ct, "rev-parse", "--verify", "--quiet", "HEAD")).Ok)
+            return new(true, $"Se puede leer '{remote}'. No se ha probado a subir: no hay ninguna rama con commits.");
+        var merge = (await Git(repo, ct, "config", "--get", $"branch.{head.Text.Replace("refs/heads/", "")}.merge")).Text;
+
+        var test = await _git.RunSigningInAsync(repo, remote,
+            new[] { "push", "--dry-run", "--no-verify", remote, $"HEAD:{(merge.Length > 0 ? merge : head.Text)}" }, ct);
+        // Que el servidor vaya por delante no es un problema de acceso: para saberlo ya ha habido que identificarse.
+        return test.Ok || GitErrors.IsPushRejectedNonFastForward(test.Message)
+            ? new(true, $"Acceso correcto a '{remote}' para leer y subir. Las credenciales quedan guardadas por git.")
+            : new(false, $"Se puede leer '{remote}', pero no subir:\n" + Clean(test.Message));
     }
 
     private async Task<string> RemoteNameAsync(string repo, CancellationToken ct)

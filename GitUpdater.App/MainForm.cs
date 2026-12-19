@@ -740,7 +740,7 @@ public sealed class MainForm : ThemedForm
     {
         var ok = MessageBox.Show(this,
             $"Se va a probar el acceso al servidor de:\n\n{r.Path}\n\n" +
-            "Si hacen falta credenciales, git abrirá su ventana de inicio de sesión (o el navegador). " +
+            "También se comprueba que puedas subir, sin subir nada. Si hacen falta credenciales, git abrirá su ventana de inicio de sesión (o el navegador). " +
             "Al terminar quedarán guardadas y las actualizaciones automáticas funcionarán sin preguntar.\n\n¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
