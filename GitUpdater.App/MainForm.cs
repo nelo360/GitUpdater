@@ -30,7 +30,9 @@ public sealed class MainForm : ThemedForm
     private readonly ToolStripMenuItem _settings = new("Ajustes…");
     private readonly CheckBox _onlyAttention = new() { Text = "Solo lo que necesita atención", AutoSize = true, Margin = new Padding(16, 7, 0, 0) };
     private readonly TextBox _search = new() { Width = 280, PlaceholderText = "Buscar repositorio o rama…  (Ctrl+F)", Margin = new Padding(3, 5, 3, 3) };
-    private readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 5, Visible = false, Style = ProgressBarStyle.Continuous };
+    private readonly ProgressBar _bar = new() { Dock = DockStyle.Fill, Visible = false, Style = ProgressBarStyle.Continuous };
+    // El hueco de la barra está siempre: si apareciera y desapareciera con ella, todo lo de abajo daría un salto.
+    private readonly Panel _barSlot = new() { Dock = DockStyle.Top, Height = 5 };
     private readonly Label _status = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0) };
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
@@ -138,7 +140,8 @@ public sealed class MainForm : ThemedForm
         Controls.Add(_consoleSplitter);
         Controls.Add(_console);
         Controls.Add(bottom);
-        Controls.Add(_bar);
+        _barSlot.Controls.Add(_bar);
+        Controls.Add(_barSlot);
         Controls.Add(top);
         Controls.Add(menuBar);
         MainMenuStrip = menuBar;

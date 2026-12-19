@@ -63,6 +63,16 @@ static class UiSnapshots
             Show(main);
             Save(main, Path.Combine(outDir, "1-repositorios.png"));
 
+            // La barra de progreso no debe mover el contenido al aparecer
+            static IEnumerable<Control> Tree(Control c) => c.Controls.Cast<Control>().SelectMany(x => Tree(x).Prepend(x));
+            var progress = Tree(main).OfType<ProgressBar>().First();
+            var pages = Tree(main).OfType<TabControl>().First();
+            var restTop = pages.Top;
+            progress.Visible = true;
+            Pump();
+            Console.WriteLine(pages.Top == restTop ? "OK: la barra de progreso no mueve el contenido" : $"FALLO: el contenido pasa de {restTop} a {pages.Top}");
+            progress.Visible = false;
+
             // Un repositorio con cambios sin guardar enseña el enlace para verlos
             static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => All(x).Prepend(x));
             var repoGrid = All(main).OfType<DataGridView>().First();
