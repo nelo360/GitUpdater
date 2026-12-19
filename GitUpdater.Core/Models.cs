@@ -89,6 +89,10 @@ public sealed class RepoResult
     /// <summary>El estado que se enseña: con commits sin subir no se dice «Al día», aunque no haya nada que bajar.</summary>
     [JsonIgnore]
     public string StateLabel => CanPush ? "Por subir" : Status.Label();
+
+    /// <summary>El de la lista: «Al día» solo habla del servidor, así que se añade lo que falta por guardar.</summary>
+    [JsonIgnore]
+    public string ListLabel => ChangedFiles.Count > 0 ? $"{StateLabel} · {ChangedFiles.Count} sin guardar" : StateLabel;
 }
 
 public static class RepoFilter

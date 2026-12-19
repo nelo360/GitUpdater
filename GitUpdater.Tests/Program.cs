@@ -247,6 +247,11 @@ static partial class Tests
 
         r = await Up("avisos");
         Check("muchos archivos sin guardar -> Aviso", r.Warnings.Any(w => w.Contains("archivos con cambios")), $"{r.Status} {string.Join('|', r.Warnings)}");
+        Check("la lista dice cuántos quedan sin guardar", r.ChangedFiles.Count > 0 && r.ListLabel == $"{r.StateLabel} · {r.ChangedFiles.Count} sin guardar", r.ListLabel);
+        Check("sin cambios, la lista solo dice el estado", new RepoResult { Status = RepoStatus.UpToDate }.ListLabel == "Al día");
+        Check("una carpeta sin programas abiertos no avisa de git en uso", GitInstaller.RunningFromGit(Path.Combine(_zona, "nada", "cmd", "git.exe")).Count == 0);
+        var propio = Environment.ProcessPath!;
+        Check("detecta un programa abierto desde la carpeta", GitInstaller.RunningFromGit(Path.Combine(Path.GetDirectoryName(propio)!, "cmd", "git.exe")).Count > 0);
 
         r = await Up("ajeno");
         Check("historia reescrita -> Divergente sin fusión", r.Status == RepoStatus.Diverged && !r.CanMerge && r.Detail.Contains("No comparten historia"), $"{r.Status} {r.Detail}");

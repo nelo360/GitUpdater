@@ -87,12 +87,36 @@ public static class GitInstaller
         return (path, signer);
     }
 
+    /// <summary>Programas abiertos desde la carpeta de git: con ellos en marcha el instalador no puede sustituir sus archivos.</summary>
+    public static IReadOnlyList<string> RunningFromGit(string gitExecutable)
+    {
+        // git.exe está en <instalación>\cmd (o \bin).
+        var root = Path.GetDirectoryName(Path.GetDirectoryName(gitExecutable));
+        if (string.IsNullOrEmpty(root)) return Array.Empty<string>();
+        root += Path.DirectorySeparatorChar;
+
+        var names = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+            using (process)
+            {
+                try
+                {
+                    if (process.MainModule?.FileName.StartsWith(root, StringComparison.OrdinalIgnoreCase) == true) names.Add(process.ProcessName);
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { } // de otro usuario o ya cerrado
+            }
+        return names.ToList();
+    }
+
     /// <summary>Ejecuta el instalador sin ventanas. Windows pide permiso de administrador.</summary>
     public static async Task<ActionOutcome> InstallAsync(string installerPath, CancellationToken ct)
     {
         try
         {
-            var psi = new System.Diagnostics.ProcessStartInfo(installerPath, "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /NOCANCEL /SP-")
+            // El registro del instalador dice por qué falla; el código de salida, casi nada.
+            Directory.CreateDirectory(AppPaths.LogsDir);
+            var log = Path.Combine(AppPaths.LogsDir, "instalador-git.txt");
+            var psi = new System.Diagnostics.ProcessStartInfo(installerPath, $"/VERYSILENT /NORESTART /SUPPRESSMSGBOXES /NOCANCEL /SP- /LOG=\"{log}\"")
             {
                 UseShellExecute = true,
                 Verb = "runas",
@@ -102,7 +126,7 @@ public static class GitInstaller
             await p.WaitForExitAsync(ct);
             if (p.ExitCode == 0) { ActivityLog.Success("instalar", "✓ git instalado"); return new(true, "git instalado."); }
             ActivityLog.Error("instalar", $"✗ el instalador terminó con el código {p.ExitCode}");
-            return new(false, $"El instalador terminó con el código {p.ExitCode}.");
+            return new(false, $"El instalador terminó con el código {p.ExitCode}." + (File.Exists(log) ? $"\n\nEl detalle está en:\n{log}" : ""));
         }
         catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {

@@ -1,5 +1,10 @@
 # Cambios
 
+## Sin publicar
+
+- El estado indica los cambios sin guardar («Al día · 6 sin guardar») y el panel de abajo tiene un enlace para verlos.
+- Al actualizar git se avisa si hay programas usándolo y, si el instalador falla, queda un registro con el motivo.
+
 ## 0.1.14
 
 - Las notificaciones de Windows ya salen (antes se quedaban en la mini barra).

@@ -44,6 +44,7 @@ static class UiSnapshots
         results[0].PulledAt = DateTime.Now;                        // nbar: acaba de bajar cambios
         results[1].PulledAt = DateTime.Now.AddDays(-2).AddHours(-3); // garmin: bajó cambios hace dos días
         results[3].PulledAt = DateTime.Now.AddDays(-9);              // zeus
+        results[0].ChangedFiles = new() { "declaracion/plantilla.txt", "web/index.html" };
         foreach (var r in results) if (r.SuggestedCommand.Length == 0) r.SuggestedCommand = $"git -C \"{r.Path}\" status -sb";
         HistoryStore.SaveLast(results);
         for (var i = 0; i < 3; i++)
@@ -61,6 +62,18 @@ static class UiSnapshots
         {
             Show(main);
             Save(main, Path.Combine(outDir, "1-repositorios.png"));
+
+            // Un repositorio con cambios sin guardar enseña el enlace para verlos
+            static IEnumerable<Control> All(Control c) => c.Controls.Cast<Control>().SelectMany(x => All(x).Prepend(x));
+            var repoGrid = All(main).OfType<DataGridView>().First();
+            var before = repoGrid.SelectedRows.Cast<DataGridViewRow>().ToList();
+            repoGrid.ClearSelection();
+            repoGrid.Rows.Cast<DataGridViewRow>().First(r => r.Tag is RepoResult { ChangedFiles.Count: > 0 }).Selected = true;
+            Pump();
+            Save(main, Path.Combine(outDir, "1b-cambios.png"));
+            repoGrid.ClearSelection();
+            foreach (var row in before) row.Selected = true;
+            Pump();
 
             // Consola desplegada con actividad de ejemplo
             ActivityLog.Info("ejecución", "Actualizando repositorios (manual)…");

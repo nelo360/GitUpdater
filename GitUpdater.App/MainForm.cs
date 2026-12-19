@@ -37,6 +37,7 @@ public sealed class MainForm : ThemedForm
     private readonly DataGridView _grid = new();
     private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
     private readonly Panel _detailPanel = new() { Dock = DockStyle.Bottom, Height = 150 };
+    private readonly LinkLabel _changes = new() { Dock = DockStyle.Top, Height = 24, Padding = new Padding(4, 4, 4, 0), AutoEllipsis = true, UseMnemonic = false, Visible = false };
     private readonly SplitContainer _detailSplit = new() { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Panel2Collapsed = true };
     private readonly CommitList _commits = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
     private string _commitsOf = "";
@@ -108,6 +109,7 @@ public sealed class MainForm : ThemedForm
         _commits.Columns.Add("Mensaje", 300);
         _commits.Columns.Add("", 90);
         _detailSplit.Panel1.Controls.Add(_detail);
+        _detailSplit.Panel1.Controls.Add(_changes); // después del texto: queda encima
         _detailSplit.Panel2.Controls.Add(_commits);
         _detailPanel.Controls.Add(_detailSplit);
         _detailSplit.HandleCreated += (_, _) => _detailSplit.SplitterDistance = Math.Max(200, _detailSplit.Width * 9 / 20);
@@ -202,7 +204,7 @@ public sealed class MainForm : ThemedForm
         _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
 
         var center = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 100 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 160, MinimumWidth = 160 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Repositorio", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subir", HeaderText = "Por subir", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits locales que el servidor aún no tiene" } });
@@ -270,7 +272,7 @@ public sealed class MainForm : ThemedForm
         var undo = Single(new ToolStripMenuItem("Deshacer el último commit…"));
         undo.Click += async (_, _) => await WithSelectedAsync(UndoCommitAsync);
 
-        Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(CommitAsync);
+        Single(_miCommit).Click += async (_, _) => await WithSelectedAsync(r => CommitAsync(r));
         Single(_miRemote).Click += async (_, _) => await WithSelectedAsync(AssignRemoteAsync);
         _miPush.Click += async (_, _) => await PushAsync(SelectedAll());
         _miStash.Click += async (_, _) => await WithSelectedAsync(StashAndPullAsync);
@@ -390,6 +392,11 @@ public sealed class MainForm : ThemedForm
         _search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; } };
 
         _grid.SelectionChanged += (_, _) => ShowDetail();
+        _changes.LinkClicked += async (_, _) =>
+        {
+            if (_c.IsRunning) { _status.Text = "Hay una ejecución en marcha: podrás ver los cambios cuando termine."; return; }
+            await WithSelectedAsync(r => CommitAsync(r, "Cambios sin guardar"));
+        };
         _grid.CellMouseDown += (_, e) =>
         {
             // Con el botón derecho se selecciona la fila bajo el ratón, salvo que ya forme parte de la selección.
@@ -409,6 +416,7 @@ public sealed class MainForm : ThemedForm
         {
             _grid.Rows.Clear();
             _detail.Clear();
+            _changes.Visible = false;
             _bar.Value = 0;
             _bar.Visible = true;
             SetRunningState(true);
@@ -504,7 +512,7 @@ public sealed class MainForm : ThemedForm
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.StateLabel, Shell.Shorten(r.Path), r.Branch,
+            r.ListLabel, Shell.Shorten(r.Path), r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
@@ -533,6 +541,8 @@ public sealed class MainForm : ThemedForm
     {
         var all = SelectedAll();
         ShowCommits(all.Count == 1 ? all[0] : null);
+        _changes.Visible = all.Count == 1 && all[0].ChangedFiles.Count > 0;
+        if (_changes.Visible) _changes.Text = $"⚠ Ver los cambios sin guardar ({all[0].ChangedFiles.Count})";
         if (all.Count == 0) { _detail.Clear(); return; }
         if (all.Count > 1)
         {
@@ -919,14 +929,17 @@ public sealed class MainForm : ThemedForm
         });
     }
 
-    private async Task CommitAsync(RepoResult r)
+    private async Task CommitAsync(RepoResult r, string? title = null)
     {
         if (_c.Git is not { } git) return;
         var tree = new WorkingTree(git, r.Path);
-        using var dlg = new CommitDialog(r.Path, await tree.ChangesAsync(), tree, new DiffReader(git, r.Path));
+        var changes = await tree.ChangesAsync();
+        using var dlg = new CommitDialog(r.Path, changes, tree, new DiffReader(git, r.Path));
+        if (title is not null) dlg.Text = title;
         if (dlg.ShowDialog(this) != DialogResult.OK)
         {
-            if (dlg.Discarded) await RefreshRowAsync(r.Path);
+            // Si lo que hay ya no es lo que decía la lista, se pone al día.
+            if (dlg.Discarded || changes.Count != r.ChangedFiles.Count) await RefreshRowAsync(r.Path);
             return;
         }
 

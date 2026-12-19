@@ -10,7 +10,7 @@ GitUpdater actualiza todos tus repositorios a la vez y te avisa de los que neces
 
 ## Estados
 
-- **Actualizado / Al día:** se han bajado commits nuevos, o no había nada nuevo.
+- **Actualizado / Al día:** se han bajado commits nuevos, o no había nada nuevo. Solo habla del servidor: si hay archivos modificados sin commit se indica al lado («Al día · 6 sin guardar») y en el panel de abajo puedes pulsar **Ver los cambios sin guardar**.
 - **Por bajar:** el servidor tiene commits que aún no tienes.
 - **Divergente:** hay commits en tu equipo y en el servidor.
 - **Conflicto:** al fusionar chocarían algunos archivos.

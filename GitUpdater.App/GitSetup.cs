@@ -45,8 +45,11 @@ public static class GitSetup
             }
         }
 
+        var busy = controller.Git is { } current ? GitInstaller.RunningFromGit(current.Executable) : Array.Empty<string>();
+        var warning = busy.Count == 0 ? "" : $"\n\nAhora mismo hay programas usando git ({string.Join(", ", busy)}). " +
+            "Cierra antes las terminales, editores y asistentes que lo usen, o la instalación puede fallar.";
         var go = MessageBox.Show(owner,
-            $"Descarga completada y verificada.\n\nFirmado por: {signer}\n\n¿Instalar ahora? Windows te pedirá permiso de administrador.",
+            $"Descarga completada y verificada.\n\nFirmado por: {signer}{warning}\n\n¿Instalar ahora? Windows te pedirá permiso de administrador.",
             "Instalar git", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (go != DialogResult.Yes) { TryDelete(installer); return false; }
 
