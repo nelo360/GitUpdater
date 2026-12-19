@@ -61,6 +61,13 @@ public sealed class AppController
             _pushes[path] = date;
         foreach (var r in Results) Stamp(r); // resultados guardados de antes de que existiera la columna
         SavePulls();
+
+        CommitForm.PreferredMessageHeight = Settings.CommitMessageHeight;
+        CommitForm.MessageHeightChosen = height =>
+        {
+            Settings.CommitMessageHeight = height;
+            SettingsStore.Save(Settings);
+        };
     }
 
     public GitRunner? Git => _git ??= GitRunner.Create(Settings.GitPath);
@@ -106,6 +113,7 @@ public sealed class AppController
         (settings.DetailHeight, settings.ConsoleHeight) = (Settings.DetailHeight, Settings.ConsoleHeight);
         settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
         settings.ConsoleDetail = Settings.ConsoleDetail;
+        settings.CommitMessageHeight = Settings.CommitMessageHeight;
         settings.Normalize();
         SettingsStore.Save(settings);
         Settings = settings;

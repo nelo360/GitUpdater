@@ -61,6 +61,12 @@ public sealed class CommitForm : ThemedForm
     private readonly Button _tag = DialogKit.Btn("Crear tag aquí…");
     private readonly Button _compare = DialogKit.Btn("Comparar con la actual…");
 
+    private readonly Splitter _grip = new() { Dock = DockStyle.Top, Height = 6, MinSize = 40, MinExtra = 160, Cursor = Cursors.HSplit };
+
+    /// <summary>El alto que el usuario dejó la última vez (0 = según el mensaje).</summary>
+    public static int PreferredMessageHeight { get; set; }
+    public static Action<int>? MessageHeightChosen { get; set; }
+
     private CommitDetails? _details;
     private string? _webUrl;
 
@@ -99,12 +105,18 @@ public sealed class CommitForm : ThemedForm
         foreach (Button b in bar.Controls) b.Enabled = false;
 
         Controls.Add(split);
+        Controls.Add(_grip);
         Controls.Add(_message);
         Controls.Add(_refs);
         Controls.Add(_meta);
         Controls.Add(_subject);
         Controls.Add(bar);
 
+        _grip.SplitterMoved += (_, _) =>
+        {
+            PreferredMessageHeight = _message.Height;
+            MessageHeightChosen?.Invoke(_message.Height);
+        };
         _files.SelectedIndexChanged += (_, _) => ShowFile();
         _refs.LinkClicked += (_, e) => Changed |= CommitLinks.Open(this, _git, _commit with { TagName = (string)e.Link!.LinkData! });
         _copy.Click += (_, _) => Clipboard.SetText(_details!.Hash);
@@ -132,6 +144,7 @@ public sealed class CommitForm : ThemedForm
             ShowWhere(d);
             _message.Text = d.Message.ReplaceLineEndings(Environment.NewLine);
             _message.Select(0, 0);
+            FitMessage();
 
             foreach (var file in d.Files)
                 _files.Items.Add(new ListViewItem(new[] { file.Path, "+" + file.Added, "−" + file.Removed }) { Tag = file });
@@ -144,6 +157,20 @@ public sealed class CommitForm : ThemedForm
             _branch.Enabled = _tag.Enabled = _compare.Enabled = true;
         }
         catch (Exception ex) { if (!IsDisposed) { _subject.Text = "No se pudo leer el commit."; _diff.Text = ex.Message; } }
+    }
+
+    /// <summary>Alto elegido por el usuario o, si no ha elegido, el que pide el mensaje sin comerse los cambios.</summary>
+    private void FitMessage()
+    {
+        var wanted = PreferredMessageHeight;
+        if (wanted == 0)
+        {
+            var width = Math.Max(100, _message.ClientSize.Width - SystemInformation.VerticalScrollBarWidth);
+            var text = TextRenderer.MeasureText(_message.Text, _message.Font, new Size(width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+            wanted = Math.Clamp(text.Height + 12, 72, ClientSize.Height * 2 / 5);
+        }
+        _message.Height = Math.Clamp(wanted, 40, Math.Max(40, ClientSize.Height - 260));
     }
 
     private string Where(CommitDetails d)
