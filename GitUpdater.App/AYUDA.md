@@ -25,6 +25,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 ## Acciones sobre un repositorio
 
+**Ayuda > Buscar actualizaciones de git y .NET** enseña las versiones instaladas y las últimas, y ofrece instalarlas. Además se mira una vez al día y avisa (se desactiva en **Ajustes > Cuándo ejecutar**).
+
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
 Haz clic con el **botón derecho** sobre la fila:

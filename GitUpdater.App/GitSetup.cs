@@ -6,14 +6,20 @@ namespace GitUpdater.App;
 public static class GitSetup
 {
     /// <summary>Devuelve true si git ha quedado instalado y localizado.</summary>
-    public static async Task<bool> OfferInstallAsync(IWin32Window owner, AppController controller)
+    public static Task<bool> OfferInstallAsync(IWin32Window owner, AppController controller) => RunAsync(owner, controller, "Falta git",
+        "GitUpdater necesita git y no lo encuentra en este equipo.");
+
+    public static Task<bool> OfferUpdateAsync(IWin32Window owner, AppController controller, ProductVersion p) => RunAsync(owner, controller, "Actualizar git",
+        $"Hay Git {p.Latest} (tienes {p.Installed}). Cierra antes las terminales y editores que estén usando git.");
+
+    private static async Task<bool> RunAsync(IWin32Window owner, AppController controller, string title, string why)
     {
         var ask = MessageBox.Show(owner,
-            "GitUpdater necesita git y no lo encuentra en este equipo.\n\n" +
+            why + "\n\n" +
             $"Puedo descargar el instalador oficial de Git for Windows ({GitInstaller.SourceName}, unos 60 MB), " +
             "comprobar su firma digital e instalarlo. Windows te pedirá permiso de administrador.\n\n" +
             "¿Quieres descargarlo e instalarlo ahora?",
-            "Falta git", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            title, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (ask != DialogResult.Yes) return false;
 
         string installer, signer;
@@ -34,7 +40,7 @@ public static class GitSetup
             {
                 progress.Hide();
                 MessageBox.Show(owner, "No se pudo descargar git:\n\n" + ex.Message + "\n\nPuedes instalarlo a mano desde https://git-scm.com/download/win",
-                    "Falta git", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
         }

@@ -14,6 +14,10 @@ public sealed class TrayContext : ApplicationContext
     private readonly ShutdownGuard _guard;
     private MainForm? _form;
     private bool _exiting;
+    private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 60_000 };
+    /// <summary>Lo encontrado en el último aviso de versiones nuevas; pulsar el aviso lo abre.</summary>
+    private IReadOnlyList<ProductVersion>? _newVersions;
+    private bool _balloonIsUpdate;
     private readonly UserPreferenceChangedEventHandler _themeWatch;
 
     public TrayContext(bool background, bool restarted = false)
@@ -26,7 +30,15 @@ public sealed class TrayContext : ApplicationContext
             ContextMenuStrip = _menu = BuildMenu(),
         };
         _icon.DoubleClick += (_, _) => ShowWindow();
-        _icon.BalloonTipClicked += (_, _) => ShowWindow();
+        _icon.BalloonTipClicked += (_, _) =>
+        {
+            var found = _balloonIsUpdate ? _newVersions : null;
+            ShowWindow();
+            if (found is not null && _form is { IsBusy: false } && !Application.OpenForms.Cast<Form>().Any(f => f.Modal)) _form.OpenUpdates(found);
+        };
+        // Al minuto de arrancar y luego cada hora: solo consulta si hoy aún no lo ha hecho.
+        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = 3_600_000; await CheckToolUpdatesAsync(); };
+        _updateTimer.Start();
 
         _interval.Tick += async (_, _) => { if (!_menu.Paused) await _c.RunAsync("automática"); };
         var ui = SynchronizationContext.Current!;
@@ -129,9 +141,37 @@ public sealed class TrayContext : ApplicationContext
         }
     }
 
+    private async Task CheckToolUpdatesAsync()
+    {
+        if (!_c.Settings.CheckToolUpdates || _c.IsRunning) return;
+        try
+        {
+            var stamp = Path.Combine(AppPaths.DataDir, "updates.txt");
+            var today = DateTime.Now.ToString("yyyy-MM-dd");
+            var seen = File.Exists(stamp) ? File.ReadAllLines(stamp) : Array.Empty<string>();
+            if (seen.Length > 0 && seen[0] == today) return;
+
+            var found = await Task.WhenAll(UpdateCheck.GitAsync(_c.Account), UpdateCheck.DotNetAsync());
+            if (_exiting || found.All(p => p.Latest is null)) return; // sin red: se reintenta más tarde
+            var news = found.Where(p => p.HasUpdate).ToList();
+            var key = string.Join(";", news.Select(p => $"{p.Name}={p.Latest}"));
+            Directory.CreateDirectory(AppPaths.DataDir);
+            File.WriteAllLines(stamp, new[] { today, key });
+            // Cada versión nueva se avisa una sola vez; en el menú Ayuda se puede volver a mirar.
+            if (news.Count == 0 || seen.Length > 1 && seen[1] == key) return;
+
+            _newVersions = found;
+            _balloonIsUpdate = true;
+            _icon.ShowBalloonTip(10000, "GitUpdater: hay actualizaciones",
+                string.Join("\n", news.Select(p => $"{p.Name} {p.Latest} (tienes {p.Installed})")) + "\nPulsa para actualizar.", ToolTipIcon.Info);
+        }
+        catch (Exception ex) { ActivityLog.Warning("actualizaciones", "No se pudo comprobar: " + ex.Message); }
+    }
+
     private void OnFinished(RunRecord rec)
     {
         SetTooltip();
+        _balloonIsUpdate = false;
         var notify = _c.Settings.Notify;
         if (notify == NotifyMode.Never) return;
         if (notify == NotifyMode.OnProblems && rec.Problems == 0) return;
@@ -174,6 +214,7 @@ public sealed class TrayContext : ApplicationContext
             _guard.Dispose();
             _interval.Dispose();
             _startTimer.Dispose();
+            _updateTimer.Dispose();
         }
         base.Dispose(disposing);
     }

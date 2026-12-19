@@ -218,6 +218,12 @@ static partial class Tests
         Check("los colores cambiados van por tema", saved.ColorsOf(Themes.Light)["Error"] == "#111111" && saved.ColorsOf("nord")["Error"] == "#222222"
               && saved.ColorsOf(Themes.DarkKey).Count == 0);
 
+        Console.WriteLine("\nActualizaciones");
+        Check("compara versiones número a número", UpdateCheck.Compare("2.51.0.windows.2", "2.51.0.windows.1") > 0
+              && UpdateCheck.Compare("10.0.10", "10.0.9") > 0 && UpdateCheck.Compare("2.51.0", "2.51.0.windows.0") == 0);
+        Check("sin versión instalada o sin consulta no hay actualización",
+              !new ProductVersion("x", null, "2.0").HasUpdate && !new ProductVersion("x", "1.0", null).HasUpdate && new ProductVersion("x", "1.0", "1.1").HasUpdate);
+
         Console.WriteLine("\nHTTPS y SSH");
         Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");
         Check("de SSH a HTTPS", RemoteUrl.ChangeProtocol("git@github.com:ana/web.git", false) == "https://github.com/ana/web.git"

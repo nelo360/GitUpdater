@@ -4,6 +4,7 @@
 
 - Icono nuevo: una «G» que termina en flecha.
 - Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
+- Avisa si hay versiones nuevas de git o .NET y ofrece instalarlas (Ayuda > Buscar actualizaciones).
 - La vista previa de commits y tags sale también al dejar el ratón encima.
 - Se puede elegir qué hace el doble clic sobre un repositorio, en Ajustes > Avanzado.
 - Temas: Claro (el de siempre), Oscuro, Consola, Nord, Solarized claro, Medianoche y Automático según Windows, en Ajustes > Colores.

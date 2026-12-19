@@ -15,6 +15,7 @@ public sealed class SettingsForm : ThemedForm
     private readonly Label _gitInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 4, 0, 0) };
     private readonly Button _installGit = new() { Text = "Descargar e instalar git…", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 8, 0, 0) };
     private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
+    private readonly CheckBox _toolUpdates = new() { Text = "Avisar si hay versiones nuevas de git o .NET (se mira una vez al día)", AutoSize = true };
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
     private readonly CheckBox _warnShutdown = new() { Text = "Al apagar o cerrar sesión, avisar si quedan commits sin subir", AutoSize = true };
     private readonly CheckBox _shutdownChanges = new() { Text = "Avisar también de los cambios sin commit", AutoSize = true, Margin = new Padding(22, 3, 3, 3) };
@@ -183,6 +184,8 @@ public sealed class SettingsForm : ThemedForm
         notify.Controls.Add(new Label { Text = "Notificar al terminar:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         notify.Controls.Add(_notify);
         flow.Controls.Add(notify);
+        flow.Controls.Add(Gap());
+        flow.Controls.Add(_toolUpdates);
         flow.Controls.Add(Gap());
         flow.Controls.Add(_warnShutdown);
         flow.Controls.Add(_shutdownChanges);
@@ -496,6 +499,7 @@ public sealed class SettingsForm : ThemedForm
         UpdateGitInfo();
         _startWithWindows.Checked = _s.StartWithWindows;
         _runOnStart.Checked = _s.RunOnStart;
+        _toolUpdates.Checked = _s.CheckToolUpdates;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
         _notify.SelectedIndex = (int)_s.Notify;
         foreach (var a in DoubleClickActions.All) _doubleClick.Items.Add(a.Label);
@@ -533,6 +537,7 @@ public sealed class SettingsForm : ThemedForm
         _s.GitPath = git;
         _s.StartWithWindows = _startWithWindows.Checked;
         _s.RunOnStart = _runOnStart.Checked;
+        _s.CheckToolUpdates = _toolUpdates.Checked;
         _s.IntervalHours = (int)_interval.Value;
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
         _s.DoubleClick = DoubleClickActions.All[Math.Max(0, _doubleClick.SelectedIndex)].Key;

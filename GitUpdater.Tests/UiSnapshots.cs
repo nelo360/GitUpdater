@@ -328,6 +328,12 @@ static class UiSnapshots
         { Show(creds); Save(creds, Path.Combine(outDir, "6-credenciales.png")); }
 
         try { Directory.Delete(data, true); } catch { }
+        using (var updates = new UpdatesForm(controller, new ProductVersion[] { new("Git for Windows", "2.51.0.windows.1", "2.52.0.windows.1"), new(".NET 10 Desktop Runtime", "10.0.8", "10.0.8") }))
+        {
+            Show(updates);
+            Save(updates, Path.Combine(outDir, "36-actualizaciones.png"));
+        }
+
         return ok1 && ok2 && ok3 ? 0 : 1;
     }
 

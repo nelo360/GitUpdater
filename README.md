@@ -25,6 +25,9 @@ Las dos hacen exactamente lo mismo. Ambas necesitan [git](https://git-scm.com); 
 (o el aviso al pulsar *Actualizar*) ofrece descargar e instalar Git for Windows desde su página oficial de GitHub,
 verificando el SHA-256 publicado y la firma digital antes de ejecutarlo. Siempre se pregunta antes de descargar o instalar.
 
+Una vez al día se consulta (en github.com y builds.dotnet.microsoft.com) si hay versiones nuevas de git o del
+.NET 10 Desktop Runtime instalado; si las hay, avisa. También desde **Ayuda > Buscar actualizaciones**.
+
 ## Uso
 
 1. Ejecuta la aplicación.

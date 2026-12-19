@@ -73,6 +73,9 @@ public sealed class AppSettings
     /// <summary>Acción del doble clic en la lista (ver <see cref="DoubleClickActions"/>).</summary>
     public string DoubleClick { get; set; } = DoubleClickActions.Folder;
 
+    /// <summary>Mirar una vez al día si hay versiones nuevas de git y .NET, y avisar.</summary>
+    public bool CheckToolUpdates { get; set; } = true;
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -116,6 +119,7 @@ public sealed class AppSettings
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),
         Theme = Theme,
+        CheckToolUpdates = CheckToolUpdates,
         DoubleClick = DoubleClick,
         ThemeColors = ThemeColors.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value)),
         DirtyWarningThreshold = DirtyWarningThreshold,
