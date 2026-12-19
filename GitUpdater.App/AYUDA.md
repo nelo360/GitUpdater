@@ -27,6 +27,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 **Ayuda > Buscar actualizaciones de git y .NET** enseña las versiones instaladas y las últimas, y ofrece instalarlas. Además se mira una vez al día y avisa (se desactiva en **Ajustes > Cuándo ejecutar**).
 
+**Ver > Registros** enseña lo que ha hecho GitUpdater, con filtro por tipo y búsqueda, y permite copiarlo, exportarlo a .zip o borrarlo. Cuántos días se guardan y cuánto ocupan se elige en **Ajustes > Avanzado**.
+
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
 Haz clic con el **botón derecho** sobre la fila:

@@ -4,6 +4,7 @@
 
 - Icono nuevo: una «G» que termina en flecha.
 - Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
+- Ventana de registros (Ver > Registros): filtrar, buscar, copiar, exportar y borrar. Límite de días y de tamaño configurable.
 - Avisa si hay versiones nuevas de git o .NET y ofrece instalarlas (Ayuda > Buscar actualizaciones).
 - La vista previa de commits y tags sale también al dejar el ratón encima.
 - Se puede elegir qué hace el doble clic sobre un repositorio, en Ajustes > Avanzado.

@@ -149,7 +149,11 @@ remotas que ya no existen—, o **iniciar sesión / probar acceso**); actualizar
 **Ver > Consola** (o `Ctrl+Ñ`) despliega abajo un registro en vivo de todo lo que hace la aplicación: cada comando de git
 con su salida y su resultado (`✓ listo (1,2 s)` / `✗ código 1`), las descargas con su avance y verificación, y el resultado de
 cada repositorio. Las consultas internas (rev-parse, status…) se ocultan salvo que marques **Detalle**. Se puede filtrar a
-avisos y errores, copiar, limpiar y abrir la carpeta de registros.
+avisos y errores, copiar, limpiar y abrir los registros.
+
+**Ver > Registros** enseña lo guardado, con filtro por tipo y búsqueda, y permite copiarlo, exportarlo a .zip o borrarlo. Hay un
+archivo por día, que se divide al llegar a 5 MB; se borran los de más de 14 días y los más antiguos si pasan de 50 MB en total
+(los dos límites se cambian en **Ajustes > Avanzado**).
 
 Mientras una acción trabaja se ve una barra de progreso con el paso actual y el botón **Cancelar** la detiene. El éxito queda
 en la línea de estado y en la consola; un fallo abre un cuadro.

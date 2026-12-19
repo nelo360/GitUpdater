@@ -30,9 +30,12 @@ internal static class Program
             return;
         }
 
+        var saved = GitUpdater.Core.SettingsStore.Load();
+        GitUpdater.Core.ActivityLog.KeepDays = saved.LogKeepDays;
+        GitUpdater.Core.ActivityLog.MaxTotalBytes = (long)saved.LogMaxMB << 20;
         GitUpdater.Core.ActivityLog.EnableFile(GitUpdater.Core.AppPaths.LogsDir);
         ApplicationConfiguration.Initialize();
-        Theming.Init(GitUpdater.Core.SettingsStore.Load().Theme);
+        Theming.Init(saved.Theme);
         // Para que los avisos de progreso lleguen al hilo de la interfaz aunque aún no exista ninguna ventana.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
 

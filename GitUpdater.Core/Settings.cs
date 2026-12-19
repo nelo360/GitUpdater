@@ -76,6 +76,10 @@ public sealed class AppSettings
     /// <summary>Mirar una vez al día si hay versiones nuevas de git y .NET, y avisar.</summary>
     public bool CheckToolUpdates { get; set; } = true;
 
+    /// <summary>Días que se conservan los registros y cuánto pueden ocupar en total.</summary>
+    public int LogKeepDays { get; set; } = 14;
+    public int LogMaxMB { get; set; } = 50;
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -119,6 +123,8 @@ public sealed class AppSettings
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),
         Theme = Theme,
+        LogKeepDays = LogKeepDays,
+        LogMaxMB = LogMaxMB,
         CheckToolUpdates = CheckToolUpdates,
         DoubleClick = DoubleClick,
         ThemeColors = ThemeColors.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value)),
@@ -149,6 +155,8 @@ public sealed class AppSettings
         IntervalHours = Math.Clamp(IntervalHours, 0, 168);
         DirtyWarningThreshold = Math.Clamp(DirtyWarningThreshold, 1, 100000);
         Parallelism = Math.Clamp(Parallelism, 1, 16);
+        LogKeepDays = Math.Clamp(LogKeepDays, 1, 365);
+        LogMaxMB = Math.Clamp(LogMaxMB, 5, 1000);
         GitPath = GitPath.Trim();
     }
 }

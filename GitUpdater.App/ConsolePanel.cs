@@ -36,7 +36,7 @@ public sealed class ConsolePanel : Panel
         var title = new Label { Text = "Consola de actividad", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 6, 0, 0) };
         var copy = new Button { Text = "Copiar", AutoSize = true, Margin = new Padding(12, 3, 3, 3) }; // mismo margen vertical que los demás
         var clear = new Button { Text = "Limpiar", AutoSize = true };
-        var open = new Button { Text = "Abrir registro", AutoSize = true };
+        var open = new Button { Text = "Registros…", AutoSize = true };
         var hide = new Button { Text = "Ocultar", AutoSize = true };
         var header = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = false, Padding = new Padding(6, 3, 6, 3) };
         header.Controls.AddRange(new Control[] { title, _detail, _onlyProblems, copy, clear, open, hide });
@@ -46,7 +46,7 @@ public sealed class ConsolePanel : Panel
 
         var tip = new ToolTip();
         tip.SetToolTip(_detail, "Enseña también las consultas internas de git (rev-parse, status, config…)");
-        tip.SetToolTip(open, "Abre la carpeta con los registros guardados (uno por día)");
+        tip.SetToolTip(open, "Ver, exportar o borrar los registros guardados");
 
         _detail.CheckedChanged += (_, _) => { Rebuild(); DetailChanged?.Invoke(this, EventArgs.Empty); };
         _onlyProblems.CheckedChanged += (_, _) => Rebuild();
@@ -56,7 +56,7 @@ public sealed class ConsolePanel : Panel
             if (text.Length > 0) Clipboard.SetText(text);
         };
         clear.Click += (_, _) => { _entries.Clear(); _box.Clear(); };
-        open.Click += (_, _) => Shell.OpenFolder(AppPaths.LogsDir);
+        open.Click += (_, _) => { using var dlg = new LogsForm(); dlg.ShowDialog(FindForm()); };
         hide.Click += (_, _) => HideRequested?.Invoke(this, EventArgs.Empty);
 
         _flush.Tick += (_, _) => Flush();

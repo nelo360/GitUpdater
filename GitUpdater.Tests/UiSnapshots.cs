@@ -334,6 +334,16 @@ static class UiSnapshots
             Save(updates, Path.Combine(outDir, "36-actualizaciones.png"));
         }
 
+        var logDir = Path.Combine(data, "logs-muestra");
+        Directory.CreateDirectory(logDir);
+        File.WriteAllText(Path.Combine(logDir, "2026-12-19.log"), "09:00:01 [INF] ejecución: Actualizando repositorios…\n09:00:02 [CMD] nbar: $ git fetch --prune origin\n09:00:03 [OK ] nbar: ✓ listo (1,2 s)\n09:00:04 [AVI] laser: ⚠ 30 archivos con cambios sin guardar\n09:00:05 [ERR] zeus: ✗ código 1\n");
+        File.WriteAllText(Path.Combine(logDir, "2026-12-18.log"), "18:00:00 [INF] ejecución: Terminado\n");
+        using (var logs = new LogsForm(logDir))
+        {
+            Show(logs);
+            Save(logs, Path.Combine(outDir, "37-registros.png"));
+        }
+
         return ok1 && ok2 && ok3 ? 0 : 1;
     }
 

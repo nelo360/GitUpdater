@@ -102,6 +102,9 @@ public sealed class AppController
         settings.Normalize();
         SettingsStore.Save(settings);
         Settings = settings;
+        ActivityLog.KeepDays = settings.LogKeepDays;
+        ActivityLog.MaxTotalBytes = (long)settings.LogMaxMB << 20;
+        ActivityLog.Cleanup();
         _git = null; // se vuelve a buscar con la nueva ruta
         SettingsChanged?.Invoke(this, EventArgs.Empty);
     }

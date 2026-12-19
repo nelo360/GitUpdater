@@ -245,6 +245,9 @@ public sealed class SettingsForm : ThemedForm
 
     private readonly ComboBox _doubleClick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
 
+    private readonly NumericUpDown _logDays = new() { Minimum = 1, Maximum = 365, Width = 70 };
+    private readonly NumericUpDown _logMb = new() { Minimum = 5, Maximum = 1000, Width = 70 };
+
     private TabPage BuildAdvancedTab()
     {
         var page = new TabPage("Avanzado") { Padding = new Padding(10) };
@@ -281,7 +284,16 @@ public sealed class SettingsForm : ThemedForm
         t.Controls.Add(dc, 0, 5);
         t.SetColumnSpan(dc, 2);
 
-        for (var i = 0; i < 6; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var logs = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0), WrapContents = false };
+        logs.Controls.Add(new Label { Text = "Guardar los registros", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        logs.Controls.Add(_logDays);
+        logs.Controls.Add(new Label { Text = "días, hasta un máximo de", AutoSize = true, Margin = new Padding(6, 6, 6, 0) });
+        logs.Controls.Add(_logMb);
+        logs.Controls.Add(new Label { Text = "MB", AutoSize = true, Margin = new Padding(6, 6, 0, 0) });
+        t.Controls.Add(logs, 0, 6);
+        t.SetColumnSpan(logs, 2);
+
+        for (var i = 0; i < 7; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         return page;
     }
 
@@ -499,6 +511,8 @@ public sealed class SettingsForm : ThemedForm
         UpdateGitInfo();
         _startWithWindows.Checked = _s.StartWithWindows;
         _runOnStart.Checked = _s.RunOnStart;
+        _logDays.Value = Math.Clamp(_s.LogKeepDays, 1, 365);
+        _logMb.Value = Math.Clamp(_s.LogMaxMB, 5, 1000);
         _toolUpdates.Checked = _s.CheckToolUpdates;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
         _notify.SelectedIndex = (int)_s.Notify;
@@ -537,6 +551,8 @@ public sealed class SettingsForm : ThemedForm
         _s.GitPath = git;
         _s.StartWithWindows = _startWithWindows.Checked;
         _s.RunOnStart = _runOnStart.Checked;
+        _s.LogKeepDays = (int)_logDays.Value;
+        _s.LogMaxMB = (int)_logMb.Value;
         _s.CheckToolUpdates = _toolUpdates.Checked;
         _s.IntervalHours = (int)_interval.Value;
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);

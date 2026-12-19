@@ -104,6 +104,25 @@ static class ExtraScenarios
         Check("guarda el registro en un archivo por día", contenido.Contains("[INF] prueba: línea de prueba") , contenido);
         Check("también en el archivo se ocultan las credenciales", !contenido.Contains("clave-falsa"));
         Check("borra los registros de más de 14 días", !File.Exists(viejo));
+
+        var (max, total) = (ActivityLog.MaxFileBytes, ActivityLog.MaxTotalBytes);
+        ActivityLog.MaxFileBytes = 200;
+        ActivityLog.EnableFile(dir);
+        for (var i = 0; i < 10; i++) ActivityLog.Warning("rota", "línea larga de prueba número " + i);
+        var partes = LogFiles.List(dir);
+        Check("parte el archivo del día al llegar al límite, el actual primero", partes.Count > 2 && partes[0].Path == hoy && partes[1].Part > partes[2].Part,
+              string.Join(",", partes.Select(p => p.Name)));
+        var leidas = LogFiles.Read(partes[0].Path);
+        Check("lee hora, tipo y texto de cada línea", leidas[^1] is { Level: LogLevel.Warning, Time.Length: 8 } && leidas[^1].Text == "rota: línea larga de prueba número 9");
+        var zip = Path.Combine(_base, "registros.zip");
+        LogFiles.Export(partes, zip);
+        using (var z = System.IO.Compression.ZipFile.OpenRead(zip)) Check("exporta los elegidos a un zip", z.Entries.Count == partes.Count);
+        ActivityLog.MaxTotalBytes = 500;
+        ActivityLog.Cleanup();
+        var quedan = LogFiles.List(dir);
+        Check("si ocupan demasiado borra los más antiguos", quedan.Count < partes.Count && quedan[0].Path == hoy && quedan.Sum(f => f.Size) <= 500);
+        ActivityLog.DisableFile();
+        (ActivityLog.MaxFileBytes, ActivityLog.MaxTotalBytes) = (max, total);
     }
 
     // ── Crear repositorio, commits y remoto ──────────────────────────────────────

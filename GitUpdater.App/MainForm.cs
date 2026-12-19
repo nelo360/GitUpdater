@@ -24,6 +24,7 @@ public sealed class MainForm : ThemedForm
     private readonly ToolStripMenuItem _explore = new("Explorar remoto…");
     private readonly ToolStripMenuItem _help = new("Ayuda") { ShortcutKeyDisplayString = "F1" };
     private readonly ToolStripMenuItem _about = new("Información");
+    private readonly ToolStripMenuItem _logs = new("Registros…");
     private readonly ToolStripMenuItem _updates = new("Buscar actualizaciones de git y .NET…");
     private readonly Button _cancel = new() { Text = "Cancelar", AutoSize = true, Enabled = false, Padding = new Padding(8, 2, 8, 2) };
     private readonly ToolStripMenuItem _settings = new("Ajustes…");
@@ -91,7 +92,7 @@ public sealed class MainForm : ThemedForm
         menuBar.Items.AddRange(new ToolStripItem[]
         {
             Menu("&Repositorio", _newRepo, _clone, _explore),
-            Menu("&Ver", _consoleToggle, _news, new ToolStripSeparator(), _miOnlyAttention),
+            Menu("&Ver", _consoleToggle, _logs, _news, new ToolStripSeparator(), _miOnlyAttention),
             Menu("&Herramientas", _settings),
             Menu("A&yuda", _help, _updates, new ToolStripSeparator(), _about),
         });
@@ -367,6 +368,7 @@ public sealed class MainForm : ThemedForm
             new NewsForm(new NewsReader(git), _c.Results.Select(r => r.Path).ToList()).Show();
         };
         _help.Click += (_, _) => OpenHelp();
+        _logs.Click += (_, _) => { using var dlg = new LogsForm(); dlg.ShowDialog(this); };
         _updates.Click += (_, _) => OpenUpdates();
         _about.Click += (_, _) => OpenHelp(HelpForm.InfoTab);
         _explore.Click += async (_, _) => await ExploreAsync();
