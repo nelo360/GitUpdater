@@ -4,6 +4,8 @@
 
 - Icono nuevo: una «G» que termina en flecha.
 - Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
+- La lista enseña cualquier cambio sin guardar, aunque sea un solo archivo, y los commits sin subir de otras ramas.
+- El aviso al apagar indica la rama y los archivos; con doble clic se ve el detalle.
 
 ## 0.1.12
 

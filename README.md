@@ -53,7 +53,8 @@ cambios por última vez; se conserva aunque las siguientes ejecuciones los encue
 desde este equipo, con GitUpdater o con otro programa). Las columnas se reordenan arrastrando su cabecera y el orden se recuerda. Al seleccionar un
 repositorio, el panel de abajo enseña **qué commits trajo ese pull**.
 
-Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin guardar.
+Avisos (no impiden el pull): commits sin subir y muchos archivos con cambios sin guardar. La lista enseña además, sin
+contarlo como aviso, cualquier cambio sin commit y los commits sin subir de otras ramas.
 Los archivos que git marca como modificados sin que su contenido haya cambiado (finales de línea con
 `core.autocrlf`) se refrescan solos antes del pull.
 

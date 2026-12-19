@@ -454,7 +454,7 @@ public sealed class MainForm : Form
 
     private bool Passes(RepoResult r) => RepoFilter.Matches(r, _search.Text) && Attention(r);
 
-    private bool Attention(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention || r.Status == RepoStatus.Behind || r.CanPush;
+    private bool Attention(RepoResult r) => !_onlyAttention.Checked || r.NeedsAttention || r.HasPending || r.Status == RepoStatus.Behind || r.CanPush;
 
     private void ReloadGrid()
     {
@@ -476,7 +476,7 @@ public sealed class MainForm : Form
         var i = _grid.Rows.Add(
             r.StateLabel, Shell.Shorten(r.Path), r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
-            r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Warnings),
+            r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
         var row = _grid.Rows[i];
         row.Tag = r;
@@ -514,7 +514,9 @@ public sealed class MainForm : Form
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
-        if (r.Warnings.Count > 0) { lines.Add(""); lines.AddRange(r.Warnings.Select(w => "⚠ " + w)); }
+        if (r.Notes.Any()) { lines.Add(""); lines.AddRange(r.Notes.Select(w => "⚠ " + w)); }
+        if (r.ChangedFiles.Count > 0) lines.AddRange(r.ChangedFiles.Take(50).Select(f => "    " + f));
+        if (r.ChangedFiles.Count > 50) lines.Add($"    … y {r.ChangedFiles.Count - 50} más");
         if (r.Status.IsProblem() || r.Status == RepoStatus.Skipped) { lines.Add(""); lines.Add("Comando sugerido:  " + r.SuggestedCommand); }
         _detail.Text = string.Join(Environment.NewLine, lines.SelectMany(l => l.Split('\n')).Select(l => l.TrimEnd('\r')));
     }

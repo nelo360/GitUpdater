@@ -28,6 +28,7 @@ public sealed class RepoUpdater
         public bool HasAheadBehind;
         public int Ahead, Behind;
         public int Dirty;
+        public List<string> Files = new();
         public List<string> Unmerged = new();
         public List<(string Path, string IndexHash)> Phantoms = new();
     }
@@ -228,6 +229,16 @@ public sealed class RepoUpdater
         }
         if (state.Dirty >= _settings.DirtyWarningThreshold)
             result.Warnings.Add($"{state.Dirty} archivos con cambios sin guardar");
+
+        result.ChangedFiles = state.Files;
+        if ((await Git(repo, ct, "remote")).Text.Length > 0)
+        {
+            var total = await Git(repo, ct, "rev-list", "--count", "--branches", "--not", "--remotes");
+            if (total.Ok && total.Text != "0")
+                result.OtherUnpushed = (await PendingCheck.BranchesAsync(_git, repo, ct))
+                    // La rama actual ya sale como «sin subir» si sigue a una rama remota.
+                    .Where(b => !(state.HasAheadBehind && b.Branch == state.Branch)).ToList();
+        }
         return result;
     }
 
@@ -252,16 +263,19 @@ public sealed class RepoUpdater
             else if (line.StartsWith("1 "))
             {
                 s.Dirty++;
+                s.Files.Add(line.Split(' ', 9)[^1]);
                 // 1 XY sub modoHEAD modoÍndice modoDisco hashHEAD hashÍndice ruta
                 var f = line.Split(' ', 9);
                 if (f.Length == 9 && f[1][1] == 'M' && f[2][0] == 'N' && f[4] == f[5] && !f[8].StartsWith('"'))
                     s.Phantoms.Add((f[8], f[7]));
             }
-            else if (line.StartsWith("2 ") || line.StartsWith("? ")) s.Dirty++;
+            else if (line.StartsWith("2 ")) { s.Dirty++; s.Files.Add(line.Split(' ', 10)[^1].Split('\t')[0]); }
+            else if (line.StartsWith("? ")) { s.Dirty++; s.Files.Add(line[2..]); }
             else if (line.StartsWith("u "))
             {
                 s.Dirty++;
                 s.Unmerged.Add(line.Split(' ', 11)[^1]);
+                s.Files.Add(s.Unmerged[^1]);
             }
         }
         return (s, res);

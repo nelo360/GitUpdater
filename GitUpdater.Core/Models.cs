@@ -34,6 +34,22 @@ public sealed class RepoResult
     public string Detail { get; set; } = "";
     public List<string> Warnings { get; set; } = new();
 
+    /// <summary>Archivos con cambios sin commit (sean pocos o muchos).</summary>
+    public List<string> ChangedFiles { get; set; } = new();
+
+    /// <summary>Commits sin subir en ramas que no quedan contados en <see cref="Ahead"/>.</summary>
+    public List<BranchPending> OtherUnpushed { get; set; } = new();
+
+    [JsonIgnore]
+    public bool HasPending => ChangedFiles.Count > 0 || OtherUnpushed.Count > 0;
+
+    /// <summary>Los avisos más lo pendiente que no llega a ser aviso.</summary>
+    [JsonIgnore]
+    public IEnumerable<string> Notes => Warnings
+        .Concat(ChangedFiles.Count > 0 && !Warnings.Any(w => w.Contains("con cambios sin guardar"))
+            ? new[] { $"{ChangedFiles.Count} archivo(s) con cambios sin guardar" } : Array.Empty<string>())
+        .Concat(OtherUnpushed.Select(b => b.ToString()));
+
     /// <summary>Divergente, pero se puede fusionar sin conflictos.</summary>
     public bool CanMerge { get; set; }
 

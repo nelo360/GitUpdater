@@ -36,12 +36,19 @@ public sealed class ShutdownGuard : Form
         Text = "GitUpdater — pendiente antes de apagar";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(640, 320);
+        ClientSize = new Size(800, 320);
         TopMost = true;
 
-        _list.Columns.Add("Repositorio", 380);
-        _list.Columns.Add("Commits sin subir", 120, HorizontalAlignment.Right);
-        _list.Columns.Add("Cambios", 100, HorizontalAlignment.Right);
+        _list.Columns.Add("Repositorio", 250);
+        _list.Columns.Add("Commits sin subir", 110, HorizontalAlignment.Right);
+        _list.Columns.Add("Cambios", 70, HorizontalAlignment.Right);
+        _list.Columns.Add("Rama y archivos (doble clic)", 340);
+        _list.ShowItemToolTips = true;
+        _list.ItemActivate += (_, _) =>
+        {
+            if (_list.SelectedItems.Count > 0 && _list.SelectedItems[0].Tag is PendingWork p)
+                MessageBox.Show(this, Describe(p), Shell.Shorten(p.Repo));
+        };
         var open = DialogKit.Btn("Abrir GitUpdater");
         var close = DialogKit.Btn("Cerrar");
         open.Click += (_, _) => { Dismiss(); _openMain(); };
@@ -110,6 +117,19 @@ public sealed class ShutdownGuard : Form
         base.WndProc(ref m);
     }
 
+    private static string Describe(PendingWork p)
+    {
+        var lines = p.Branches.Select(b => b.ToString()).ToList();
+        if (p.Files.Count > 0)
+        {
+            if (lines.Count > 0) lines.Add("");
+            lines.Add("Cambios sin guardar:");
+            lines.AddRange(p.Files.Take(25).Select(f => "  " + f));
+            if (p.Files.Count > 25) lines.Add($"  … y {p.Files.Count - 25} más");
+        }
+        return string.Join("\n", lines);
+    }
+
     private bool HasPending()
     {
         try
@@ -123,7 +143,11 @@ public sealed class ShutdownGuard : Form
             _title.Text = reason + "\nPuedes cancelar el apagado para revisarlo.";
             _list.Items.Clear();
             foreach (var p in pending)
-                _list.Items.Add(new ListViewItem(new[] { Shell.Shorten(p.Repo), p.Unpushed > 0 ? p.Unpushed.ToString() : "", p.Changes > 0 ? p.Changes.ToString() : "" }));
+            {
+                var what = string.Join(" · ", p.Branches.Select(b => b.Branch).Concat(p.Files));
+                _list.Items.Add(new ListViewItem(new[] { Shell.Shorten(p.Repo), p.Unpushed > 0 ? p.Unpushed.ToString() : "", p.Changes > 0 ? p.Changes.ToString() : "", what })
+                    { Tag = p, ToolTipText = Describe(p) });
+            }
             Show();
             ShutdownBlockReasonCreate(Handle, reason);
             ActivityLog.Warning("apagado", reason);

@@ -200,6 +200,12 @@ static partial class Tests
         var both = await PendingCheck.RunAsync(git, all, true, time);
         Check("los cambios sin commit solo si se piden", both[0].Changes == 1
               && PendingCheck.Reason(both) == "Quedan commits sin subir en 1 repositorio y cambios sin guardar en 1 repositorio.", PendingCheck.Reason(both));
+        Check("dice en qué rama y qué archivo", both[0].Branches.Single() is { Branch: "otra", Count: 1 } && both[0].Files.Single() == "a.txt",
+              string.Join("|", both[0].Files));
+
+        var row = await new RepoUpdater(git, new AppSettings()).CheckAsync(repo);
+        Check("la lista enseña lo mismo aunque sea un solo archivo", row.ChangedFiles.SequenceEqual(new[] { "a.txt" })
+              && row.OtherUnpushed.Single().Branch == "otra" && row.HasPending && row.Warnings.Count == 0, string.Join(" · ", row.Notes));
     }
 
     static async Task ProtocolScenarios(GitRunner git)
