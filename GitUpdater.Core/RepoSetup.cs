@@ -200,7 +200,7 @@ public sealed class RepoSetup
             if (!f.Ok)
             {
                 lines.Add((GitErrors.IsAuthFailure(f.Message)
-                    ? "No se pudo acceder al servidor: faltan credenciales (botón derecho → Resolver → Iniciar sesión) o la dirección no es correcta."
+                    ? "No se pudo acceder al servidor: faltan credenciales (botón derecho → Más → Iniciar sesión) o la dirección no es correcta."
                     : "No se pudo consultar el servidor:") + "\n" + Clean(f.Message));
                 return new(false, string.Join("\n", lines));
             }

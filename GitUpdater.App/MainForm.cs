@@ -53,6 +53,7 @@ public sealed class MainForm : ThemedForm
     private readonly ToolStripMenuItem _miStash = new("Guardar mis cambios (stash), hacer pull y devolverlos…");
     private readonly ToolStripMenuItem _miMerge = new("Fusionar con el remoto (merge)…");
     private readonly ToolStripMenuItem _miBranch = new("Elegir otra rama remota…");
+    private readonly ToolStripMenuItem _miLoginNow = new("Iniciar sesión…"); // en «Resolver», cuando fallan las credenciales
     private readonly ToolStripMenuItem _miLogin = new("Iniciar sesión / probar acceso…");
     private readonly ToolStripMenuItem _miCopyCmd = new("Copiar comando sugerido");
 
@@ -278,29 +279,31 @@ public sealed class MainForm : ThemedForm
         _miStash.Click += async (_, _) => await WithSelectedAsync(StashAndPullAsync);
         _miMerge.Click += async (_, _) => await WithSelectedAsync(MergeAsync);
         _miBranch.Click += async (_, _) => await WithSelectedAsync(ChooseBranchAsync);
-        _miLogin.Click += async (_, _) => await WithSelectedAsync(LoginAsync);
-        var resolve = Single(new ToolStripMenuItem("Resolver"));
-        resolve.DropDownItems.AddRange(new ToolStripItem[] { _miStash, _miMerge, _miBranch, _miLogin });
+        Single(_miLogin).Click += async (_, _) => await WithSelectedAsync(LoginAsync);
+        _miLoginNow.Click += async (_, _) => await WithSelectedAsync(LoginAsync);
+        var resolve = new ToolStripMenuItem("Resolver");
+        resolve.DropDownItems.AddRange(new ToolStripItem[] { _miStash, _miMerge, _miBranch, _miLoginNow });
 
-        var update = Single(new ToolStripMenuItem("Actualizar solo este repositorio"));
-        update.Click += async (_, _) => await WithSelectedAsync(r => RunActionAsync($"Actualizar {Shell.Shorten(r.Path)}", async ct =>
-        {
-            var fresh = await _c.RecheckAsync(r.Path, ct);
-            return new ActionOutcome(fresh is not null && !fresh.Status.IsProblem(), fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
-        }));
-        var check = Single(new ToolStripMenuItem("Comprobar solo este repositorio"));
-        check.Click += async (_, _) => await WithSelectedAsync(r => RunActionAsync($"Comprobar {Shell.Shorten(r.Path)}", async ct =>
-        {
-            var fresh = await _c.CheckRepoAsync(r.Path, ct);
-            return new ActionOutcome(fresh is not null && !fresh.Status.IsProblem(), fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
-        }));
+        // Estas dos valen también para varios repositorios seleccionados.
+        var update = new ToolStripMenuItem("Actualizar (pull)");
+        update.Click += async (_, _) => await OnSelectedAsync("Actualizar", _c.RecheckAsync);
+        var check = new ToolStripMenuItem("Comprobar este repositorio");
+        check.Click += async (_, _) => await OnSelectedAsync("Comprobar", _c.CheckRepoAsync);
         var exclude = Single(new ToolStripMenuItem("Excluir este repositorio…"));
         exclude.Click += (_, _) => WithSelected(ExcludeRepo);
 
+        var openMenu = new ToolStripMenuItem("Abrir");
+        var copyMenu = new ToolStripMenuItem("Copiar");
+        copyMenu.DropDownItems.AddRange(new ToolStripItem[] { copyPath, _miCopyCmd });
+        var more = new ToolStripMenuItem("Más");
+        more.DropDownItems.AddRange(new ToolStripItem[] { undo, _miRemote, _miLogin, exclude });
+        var quickEnd = new ToolStripSeparator();
+
+        // De lo más usado a lo menos: actuar sobre el repositorio, consultar y, al final, abrir, copiar y lo delicado.
         _menu.Items.AddRange(new ToolStripItem[]
         {
-            browse, refs, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
-            _miCommit, undo, stash, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
+            quickEnd, check, update, _miPush, _miCommit, resolve, new ToolStripSeparator(), browse, refs, stash, new ToolStripSeparator(),
+            openMenu, copyMenu, new ToolStripSeparator(), more,
         });
         void Refresh(List<RepoResult> rows)
         {
@@ -309,24 +312,25 @@ public sealed class MainForm : ThemedForm
 
             foreach (var item in _singleOnly) item.Enabled = one is not null && idle;
             _miCopyCmd.Enabled = one is not null && one.SuggestedCommand.Length > 0;
+            openMenu.Enabled = copyMenu.Enabled = one is not null;
+            more.Enabled = one is not null && idle;
+            check.Enabled = update.Enabled = rows.Count > 0 && idle;
+            check.Text = rows.Count > 1 ? $"Comprobar los {rows.Count} seleccionados" : "Comprobar este repositorio";
+            update.Text = rows.Count > 1 ? $"Actualizar los {rows.Count} seleccionados (pull)" : "Actualizar (pull)";
             browse.Enabled = one is not null; // solo consulta: se puede usar aunque haya una ejecución en marcha
             open.Enabled = term.Enabled = code.Enabled = copyPath.Enabled = one is not null; // estas no tocan git
 
             var pushable = rows.Count(r => r.CanPush);
+            _miPush.Available = pushable > 0;
             _miPush.Enabled = pushable > 0 && idle;
             _miPush.Text = rows.Count > 1 ? $"Subir los {pushable} que tienen commits pendientes…" : "Subir (push)…";
-            _miStash.Enabled = one?.HasLocalChanges == true;
-            _miMerge.Enabled = one?.CanMerge == true;
-            _miBranch.Enabled = one?.RemoteBranchGone == true;
-            _miLogin.Enabled = one is not null;
-            resolve.Enabled = one is not null && idle;
+            _miStash.Available = one?.HasLocalChanges == true;
+            _miMerge.Available = one?.CanMerge == true;
+            _miBranch.Available = one?.RemoteBranchGone == true;
+            _miLoginNow.Available = one?.AuthFailed == true;
+            resolve.Available = one is { HasLocalChanges: true } or { CanMerge: true } or { RemoteBranchGone: true } or { AuthFailed: true };
+            resolve.Enabled = idle;
         }
-        _menu.Opening += (_, e) =>
-        {
-            var rows = SelectedAll();
-            if (rows.Count == 0) e.Cancel = true;
-            else Refresh(rows);
-        };
         _grid.ContextMenuStrip = _menu;
 
         // El doble clic hace lo mismo que la opción del menú elegida en Ajustes.
@@ -337,6 +341,26 @@ public sealed class MainForm : ThemedForm
             [DoubleClickActions.Commit] = _miCommit, [DoubleClickActions.Stash] = stash,
             [DoubleClickActions.Check] = check, [DoubleClickActions.Update] = update,
         };
+        // La acción del doble clic va en negrita; si es de «Abrir», además sube arriba del todo.
+        var bold = new Font(_menu.Font, FontStyle.Bold);
+        void Arrange()
+        {
+            var chosen = actions.GetValueOrDefault(_c.Settings.DoubleClick) ?? open;
+            var quick = new ToolStripItem[] { open, term, code, web };
+            openMenu.DropDownItems.Clear();
+            openMenu.DropDownItems.AddRange(quick.Where(i => i != chosen).ToArray());
+            if (quick.Contains(chosen)) _menu.Items.Insert(0, chosen);
+            quickEnd.Available = quick.Contains(chosen);
+            foreach (var item in actions.Values) item.Font = item == chosen ? bold : _menu.Font;
+        }
+        Arrange();
+        _menu.Opening += (_, e) =>
+        {
+            var rows = SelectedAll();
+            if (rows.Count == 0) e.Cancel = true;
+            else { Arrange(); Refresh(rows); }
+        };
+
         _grid.CellDoubleClick += (_, e) =>
         {
             if (e.RowIndex < 0 || _grid.Rows[e.RowIndex].Tag is not RepoResult clicked) return;
@@ -619,6 +643,30 @@ public sealed class MainForm : ThemedForm
     }
 
     // ── Acciones ─────────────────────────────────────────────────────────────────
+
+    /// <summary>Comprueba o actualiza los repositorios seleccionados, de uno en uno y con un solo «Cancelar».</summary>
+    private async Task OnSelectedAsync(string verb, Func<string, CancellationToken, Task<RepoResult?>> work)
+    {
+        var paths = SelectedAll().Select(r => r.Path).ToList();
+        if (paths.Count == 0) return;
+        var title = paths.Count == 1 ? $"{verb} {Shell.Shorten(paths[0])}" : $"{verb} {paths.Count} repositorios";
+        await RunActionAsync(title, async ct =>
+        {
+            var lines = new List<string>();
+            var problems = 0;
+            foreach (var path in paths)
+            {
+                ct.ThrowIfCancellationRequested();
+                var fresh = await work(path, ct);
+                if (fresh is null) return new ActionOutcome(false, "No se encuentra git.");
+                if (fresh.Status.IsProblem()) problems++;
+                var line = $"{fresh.Status.Label()}. {fresh.Detail}".Trim();
+                lines.Add(paths.Count == 1 ? line : $"{Shell.Shorten(path)}: {line}");
+            }
+            if (paths.Count > 1) lines.Insert(0, $"{paths.Count} revisados, {problems} con problemas.");
+            return new ActionOutcome(problems == 0, string.Join("\n", lines));
+        });
+    }
 
     private void WithSelected(Action<RepoResult> action)
     {

@@ -71,6 +71,15 @@ static class UiSnapshots
             repoGrid.Rows.Cast<DataGridViewRow>().First(r => r.Tag is RepoResult { ChangedFiles.Count: > 0 }).Selected = true;
             Pump();
             Save(main, Path.Combine(outDir, "1b-cambios.png"));
+            var context = repoGrid.ContextMenuStrip!;
+            context.Show(repoGrid, new Point(120, 40));
+            Pump();
+            using (var shot = new Bitmap(context.Width, context.Height))
+            {
+                context.DrawToBitmap(shot, new Rectangle(Point.Empty, context.Size));
+                shot.Save(Path.Combine(outDir, "1c-menu.png"), ImageFormat.Png);
+            }
+            context.Close();
             repoGrid.ClearSelection();
             foreach (var row in before) row.Selected = true;
             Pump();

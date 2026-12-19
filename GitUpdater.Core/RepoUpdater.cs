@@ -361,7 +361,7 @@ public sealed class RepoUpdater
 
         var msg = push.Message;
         if (GitErrors.IsAuthFailure(msg))
-            return new(false, "No se pudo acceder al servidor: faltan las credenciales o han caducado (botón derecho → Resolver → Iniciar sesión).\n" + Clean(msg));
+            return new(false, "No se pudo acceder al servidor: faltan las credenciales o han caducado (botón derecho → Más → Iniciar sesión).\n" + Clean(msg));
         if (GitErrors.IsPushRejectedNonFastForward(msg))
             return new(false, "El servidor tiene commits que no tienes. Actualiza primero (pull) y vuelve a intentarlo.\n" + Clean(msg));
         if (GitErrors.IsPushRejectedByServer(msg))

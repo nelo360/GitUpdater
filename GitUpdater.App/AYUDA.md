@@ -37,14 +37,14 @@ La versión completa puede **actualizarse sola**: avisa cuando hay una versión 
 
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
-Haz clic con el **botón derecho** sobre la fila:
+Haz clic con el **botón derecho** sobre la fila. La acción del doble clic sale en negrita.
 
-- **Ver historial y README:** para saber de qué va y qué ha cambiado.
-- **Ramas y tags:** crear, clonar, borrar, fusionar, comparar y limpiar.
+- **Comprobar** y **Actualizar (pull):** sirven también para varias filas seleccionadas.
+- **Subir (push)** y **Resolver:** solo aparecen cuando hay algo pendiente o bloqueado.
 - **Hacer commit:** eligiendo archivos; también permite ver y descartar cambios.
-- **Deshacer el último commit:** solo si aún no lo has subido.
-- **Stash:** guardar cambios a medias y recuperarlos.
-- **Subir (push)** y **Resolver:** para lo que está pendiente o bloqueado.
+- **Historial y README**, **Ramas y tags** (crear, clonar, borrar, fusionar, comparar y limpiar) y **Stash** (guardar cambios a medias y recuperarlos).
+- **Abrir** y **Copiar:** carpeta, terminal, VS Code, web, ruta y comando sugerido.
+- **Más:** deshacer el último commit (solo si aún no lo has subido), cambiar el remoto, iniciar sesión y excluir.
 
 ## Ver un commit
 
