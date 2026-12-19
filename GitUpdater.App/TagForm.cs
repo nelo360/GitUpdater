@@ -4,7 +4,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Un tag: su mensaje, a qué commit apunta y qué entra con él respecto al anterior.</summary>
-public sealed class TagForm : Form
+public sealed class TagForm : ThemedForm
 {
     private readonly GitRunner _git;
     private readonly CommitRef _ref;

@@ -45,7 +45,7 @@ public sealed class CommitList : ListView
 }
 
 /// <summary>Un commit: quién, cuándo, el mensaje completo, dónde está y los cambios archivo por archivo.</summary>
-public sealed class CommitForm : Form
+public sealed class CommitForm : ThemedForm
 {
     private readonly GitRunner _git;
     private readonly CommitRef _commit;
@@ -173,7 +173,7 @@ public sealed class CommitForm : Form
     private void ShowFile()
     {
         if (_files.SelectedItems.Count == 0 || _files.SelectedItems[0].Tag is not CommitFile file) return;
-        _diff.Rtf = DiffReader.ToRtf(file.Patch);
+        _diff.Rtf = DiffReader.ToRtf(file.Patch, Theming.Current);
         _diff.Select(0, 0);
     }
 

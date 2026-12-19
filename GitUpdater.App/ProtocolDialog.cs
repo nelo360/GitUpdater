@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Cambia entre HTTPS y SSH los remotos de los repositorios elegidos, probando antes la dirección nueva.</summary>
-public sealed class ProtocolDialog : Form
+public sealed class ProtocolDialog : ThemedForm
 {
     private readonly RepoSetup _setup;
     private readonly bool _ssh;

@@ -2,7 +2,7 @@
 
 namespace GitUpdater.App;
 
-public sealed class SettingsForm : Form
+public sealed class SettingsForm : ThemedForm
 {
     private readonly AppSettings _s;
     private readonly AppController _controller;
@@ -25,6 +25,9 @@ public sealed class SettingsForm : Form
     private readonly NumericUpDown _threshold = new() { Minimum = 1, Maximum = 100000, Width = 70 };
 
     private readonly CheckBox _colorRows = new() { Text = "Colorear las filas de la lista según su estado", AutoSize = true };
+    private readonly ComboBox _theme = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 230 };
+    private Theme _shown = Themes.All[0];
+    private bool _colorsShown;
     private readonly Dictionary<string, Button> _colors = new();
 
     // Cuenta de git (se aplica al momento, no con el botón Guardar: son ajustes de git, no de GitUpdater)
@@ -276,13 +279,21 @@ public sealed class SettingsForm : Form
         var page = new TabPage("Colores") { Padding = new Padding(10) };
         var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
         page.Controls.Add(flow);
+        var themeRow = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 0, 0, 4) };
+        _theme.Items.Add("Automático (según Windows)");
+        foreach (var t in Themes.All) _theme.Items.Add(t.Label);
+        themeRow.Controls.Add(new Label { Text = "Tema", AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 8, 0) });
+        themeRow.Controls.Add(_theme);
+        flow.Controls.Add(themeRow);
+        flow.Controls.Add(Hint("Al cambiar de tema la aplicación se reinicia."));
         flow.Controls.Add(_colorRows);
-        flow.Controls.Add(Hint("Pulsa un color para cambiarlo."));
+        flow.Controls.Add(Hint("Colores de las filas en el tema elegido. Pulsa uno para cambiarlo."));
+        _theme.SelectedIndexChanged += (_, _) => ShowColors();
 
         var table = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 6, 0, 8) };
         foreach (var color in RowColors.All)
         {
-            var swatch = new Button { Text = "Repositorio de ejemplo", Width = 220, Height = 30, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false };
+            var swatch = new Button { Tag = "swatch", Text = "Repositorio de ejemplo", Width = 220, Height = 30, FlatStyle = FlatStyle.Flat, UseVisualStyleBackColor = false };
             swatch.Click += (_, _) =>
             {
                 using var dlg = new ColorDialog { Color = swatch.BackColor, FullOpen = true };
@@ -295,10 +306,32 @@ public sealed class SettingsForm : Form
         flow.Controls.Add(table);
 
         var reset = new Button { Text = "Restaurar los colores de serie", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
-        reset.Click += (_, _) => { foreach (var c in RowColors.All) SetSwatch(_colors[c.Key], ColorTranslator.FromHtml(c.Default)); };
+        reset.Click += (_, _) => { foreach (var c in RowColors.All) SetSwatch(_colors[c.Key], ColorTranslator.FromHtml(_shown.RowDefault(c.Key))); };
         flow.Controls.Add(reset);
         _colorRows.CheckedChanged += (_, _) => table.Enabled = reset.Enabled = _colorRows.Checked;
         return page;
+    }
+
+    private string ThemeKey => _theme.SelectedIndex <= 0 ? Themes.Auto : Themes.All[_theme.SelectedIndex - 1].Key;
+
+    /// <summary>Guarda los colores que se estaban viendo y enseña los del tema elegido ahora.</summary>
+    private void ShowColors()
+    {
+        KeepColors();
+        _shown = Themes.Resolve(ThemeKey, Theming.SystemIsDark());
+        var chosen = _s.ColorsOf(_shown.Key);
+        foreach (var (key, swatch) in _colors) SetSwatch(swatch, ColorTranslator.FromHtml(RowColors.Of(chosen, key, _shown)));
+        _colorsShown = true;
+    }
+
+    // Solo se guardan los cambiados, para que los demás sigan al color de serie. _s es una copia: cancelar no toca nada.
+    private void KeepColors()
+    {
+        if (!_colorsShown) return;
+        var changed = RowColors.All.Where(c => !Hex(_colors[c.Key].BackColor).Equals(_shown.RowDefault(c.Key), StringComparison.OrdinalIgnoreCase))
+            .ToDictionary(c => c.Key, c => Hex(_colors[c.Key].BackColor));
+        if (_shown.Key == Themes.Light) _s.StatusColors = changed;
+        else _s.ThemeColors[_shown.Key] = changed;
     }
 
     private static void SetSwatch(Button swatch, Color color)
@@ -340,7 +373,7 @@ public sealed class SettingsForm : Form
         else
             _gitInfo.Text = "Ruta indicada por ti.";
         _gitInfo.ForeColor = _detectedGit is null && text.Length == 0 || text.Length > 0 && !File.Exists(text)
-            ? Color.Firebrick
+            ? Theming.Of(Theming.Current.Error)
             : SystemColors.GrayText;
         _installGit.Visible = _detectedGit is null;
     }
@@ -362,7 +395,7 @@ public sealed class SettingsForm : Form
         if (account is null)
         {
             _accountStatus.Text = "No se ha encontrado git. Instálalo desde la pestaña Avanzado.";
-            _accountStatus.ForeColor = Color.Firebrick;
+            _accountStatus.ForeColor = Theming.Of(Theming.Current.Error);
             _helperInfo.Text = "";
             SetAccountEnabled(false);
             return;
@@ -386,7 +419,7 @@ public sealed class SettingsForm : Form
         catch (Exception ex) when (!IsDisposed)
         {
             _accountStatus.Text = "No se pudo leer la configuración de git: " + ex.Message;
-            _accountStatus.ForeColor = Color.Firebrick;
+            _accountStatus.ForeColor = Theming.Of(Theming.Current.Error);
         }
     }
 
@@ -395,7 +428,7 @@ public sealed class SettingsForm : Form
         if (helper.Length == 0)
         {
             _helperInfo.Text = "git no tiene ningún gestor de credenciales configurado, así que no puede recordar contraseñas ni tokens.";
-            _helperInfo.ForeColor = Color.Firebrick;
+            _helperInfo.ForeColor = Theming.Of(Theming.Current.Error);
         }
         else
         {
@@ -415,7 +448,7 @@ public sealed class SettingsForm : Form
     private void Report(ActionOutcome outcome, string? okText = null)
     {
         _accountResult.Text = outcome.Ok ? okText ?? outcome.Message : outcome.Message;
-        _accountResult.ForeColor = outcome.Ok ? Color.SeaGreen : Color.Firebrick;
+        _accountResult.ForeColor = outcome.Ok ? Theming.Of(Theming.Current.Success) : Theming.Of(Theming.Current.Error);
     }
 
     private async Task SaveIdentityAsync()
@@ -463,7 +496,8 @@ public sealed class SettingsForm : Form
         _shutdownChanges.Enabled = _s.WarnOnShutdown;
         _threshold.Value = Math.Clamp(_s.DirtyWarningThreshold, 1, 100000);
         _colorRows.Checked = _s.ColorRows;
-        foreach (var (key, swatch) in _colors) SetSwatch(swatch, ColorTranslator.FromHtml(RowColors.Of(_s.StatusColors, key)));
+        _theme.SelectedIndex = _s.Theme == Themes.Auto ? 0 : 1 + Themes.All.ToList().IndexOf(Themes.Resolve(_s.Theme, false));
+        ShowColors();
     }
 
     private bool FromForm()
@@ -496,9 +530,8 @@ public sealed class SettingsForm : Form
         _s.ShutdownIncludesChanges = _shutdownChanges.Checked;
         _s.DirtyWarningThreshold = (int)_threshold.Value;
         _s.ColorRows = _colorRows.Checked;
-        // Solo se guardan los cambiados, para que los demás sigan al color de serie.
-        _s.StatusColors = RowColors.All.Where(c => !Hex(_colors[c.Key].BackColor).Equals(c.Default, StringComparison.OrdinalIgnoreCase))
-            .ToDictionary(c => c.Key, c => Hex(_colors[c.Key].BackColor));
+        KeepColors();
+        _s.Theme = ThemeKey;
         return true;
     }
 }

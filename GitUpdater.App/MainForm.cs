@@ -3,7 +3,7 @@ using GitUpdater.Core;
 
 namespace GitUpdater.App;
 
-public sealed class MainForm : Form
+public sealed class MainForm : ThemedForm
 {
     private const string PullColumn = "Pull";
     private const string PushColumn = "Push";
@@ -482,12 +482,14 @@ public sealed class MainForm : Form
         row.Tag = r;
         if (_c.Settings.ColorRows)
         {
-            var color = ColorTranslator.FromHtml(RowColors.Of(_c.Settings.StatusColors, RowColors.KeyFor(r)));
+            var color = ColorTranslator.FromHtml(RowColors.Of(_c.Settings.ColorsOf(Theming.Current.Key), RowColors.KeyFor(r), Theming.Current));
             row.DefaultCellStyle.BackColor = color;
-            row.DefaultCellStyle.ForeColor = Shell.TextOn(color);
+            // En los temas, el texto conserva el color del tema (salvo que el fondo elegido no lo deje leer).
+            row.DefaultCellStyle.ForeColor = Theming.RowText(color);
         }
-        row.DefaultCellStyle.SelectionBackColor = SystemColors.Highlight;
-        row.DefaultCellStyle.SelectionForeColor = SystemColors.HighlightText;
+        var plain = Theming.Current.Key == Themes.Light;
+        row.DefaultCellStyle.SelectionBackColor = plain ? SystemColors.Highlight : Theming.Of(Theming.Current.Selection);
+        row.DefaultCellStyle.SelectionForeColor = plain ? SystemColors.HighlightText : Theming.Of(Theming.Current.SelectionText);
     }
 
     /// <summary>Los resultados de todas las filas seleccionadas.</summary>
@@ -549,7 +551,7 @@ public sealed class MainForm : Form
         {
             var item = new ListViewItem(run.End.ToString("dd/MM/yyyy HH:mm"));
             item.SubItems.AddRange(new[] { run.Trigger, run.Total.ToString(), run.Updated.ToString(), run.Problems.ToString() });
-            if (run.Problems > 0) item.ForeColor = Color.Firebrick;
+            if (run.Problems > 0) item.ForeColor = Theming.Of(Theming.Current.Error);
             _history.Items.Add(item);
         }
         if (_history.Items.Count > 0) _history.Items[0].Selected = true;

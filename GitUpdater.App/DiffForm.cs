@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Muestra los cambios línea a línea.</summary>
-public sealed class DiffForm : Form
+public sealed class DiffForm : ThemedForm
 {
     private readonly RichTextBox _box = new() { Dock = DockStyle.Fill, ReadOnly = true, WordWrap = false, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = false };
 
@@ -18,7 +18,7 @@ public sealed class DiffForm : Form
         KeyPreview = true;
         KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
 
-        _box.Rtf = DiffReader.ToRtf(diff);
+        _box.Rtf = DiffReader.ToRtf(diff, Theming.Current);
         var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = SystemColors.Window };
         host.Controls.Add(_box);
         Controls.Add(host);

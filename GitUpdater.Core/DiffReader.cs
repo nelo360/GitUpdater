@@ -57,12 +57,12 @@ public sealed class DiffReader
     }
 
     /// <summary>El diff en RTF, con las líneas añadidas en verde y las quitadas en rojo.</summary>
-    public static string ToRtf(string diff)
+    public static string ToRtf(string diff, Theme? theme = null)
     {
         // Colores: 1 texto, 2 verde, 3 rojo, 4 gris, 5 fondo verde, 6 fondo rojo, 7 azul.
-        var rtf = new StringBuilder(
-            @"{\rtf1\ansi\deff0{\fonttbl{\f0 Consolas;}}{\colortbl;\red32\green32\blue32;\red20\green110\blue40;\red170\green30\blue30;" +
-            @"\red120\green120\blue120;\red228\green246\blue230;\red253\green232\blue230;\red0\green90\blue180;}\viewkind4\uc1\f0\fs19 ");
+        var t = theme ?? Themes.All[0];
+        var rtf = new StringBuilder(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Consolas;}}"
+            + MarkdownRtf.ColorTable(t.Text, t.Added, t.Removed, t.Muted, t.AddedBack, t.RemovedBack, t.Link) + @"\viewkind4\uc1\f0\fs19 ");
         foreach (var line in diff.Split('\n'))
         {
             var style = line.StartsWith("diff --git") ? @"\b\cf1"

@@ -24,8 +24,8 @@ public static class RowColors
     public static string KeyFor(RepoResult r) => r.CanPush ? PendingPush : r.Status.ToString();
 
     /// <summary>El color elegido por el usuario («#RRGGBB») o, si no hay uno válido, el de serie.</summary>
-    public static string Of(IReadOnlyDictionary<string, string> chosen, string key) =>
-        chosen.TryGetValue(key, out var hex) && IsValid(hex) ? hex : All.First(c => c.Key == key).Default;
+    public static string Of(IReadOnlyDictionary<string, string> chosen, string key, Theme? theme = null) =>
+        chosen.TryGetValue(key, out var hex) && IsValid(hex) ? hex : (theme ?? Themes.All[0]).RowDefault(key);
 
     private static bool IsValid(string hex) => hex is { Length: 7 } && hex[0] == '#' && hex.Skip(1).All(Uri.IsHexDigit);
 }

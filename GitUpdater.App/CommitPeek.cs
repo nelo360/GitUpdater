@@ -6,7 +6,7 @@ namespace GitUpdater.App;
 /// Vista previa de un commit mientras se mantiene pulsado el botón del ratón sobre su fila (o la barra espaciadora).
 /// Al soltar desaparece. No coge el foco.
 /// </summary>
-public sealed class CommitPeek : Form
+public sealed class CommitPeek : ThemedForm
 {
     public const string Hint = "Doble clic o Enter: abrir  ·  Mantener pulsado o Espacio: vista previa";
     private const int HoldMs = 450, TickMs = 50;

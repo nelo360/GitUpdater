@@ -4,7 +4,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Para leer el README y el historial de un repositorio. Solo consulta: no cambia nada.</summary>
-public sealed class BrowseForm : Form
+public sealed class BrowseForm : ThemedForm
 {
     private readonly RepoBrowser _repo;
 
@@ -153,7 +153,7 @@ public sealed class BrowseForm : Form
             Filter();
 
             if (readme is null) _readme.Text = "Esta rama no tiene README.";
-            else if (RepoBrowser.IsMarkdown(readme.Name)) _readme.Rtf = MarkdownRtf.Convert(readme.Text);
+            else if (RepoBrowser.IsMarkdown(readme.Name)) _readme.Rtf = MarkdownRtf.Convert(readme.Text, Theming.Current);
             else _readme.Text = readme.Text;
             _readme.Select(0, 0);
 
@@ -219,7 +219,7 @@ public sealed class BrowseForm : Form
 }
 
 /// <summary>Pide la dirección de un repositorio que se quiere mirar sin clonarlo.</summary>
-public sealed class ExploreDialog : Form
+public sealed class ExploreDialog : ThemedForm
 {
     private readonly TextBox _url = new() { Dock = DockStyle.Top, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
 

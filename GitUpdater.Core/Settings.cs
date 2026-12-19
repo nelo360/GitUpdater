@@ -46,6 +46,16 @@ public sealed class AppSettings
     /// <summary>Colores cambiados por el usuario (estado → «#RRGGBB»); los demás usan el de serie.</summary>
     public Dictionary<string, string> StatusColors { get; set; } = new();
 
+    /// <summary>Clave del tema (ver <see cref="Themes"/>) o «auto» para seguir a Windows.</summary>
+    public string Theme { get; set; } = Themes.Light;
+
+    /// <summary>Colores de fila cambiados en los temas que no son el claro (tema → estado → «#RRGGBB»).</summary>
+    public Dictionary<string, Dictionary<string, string>> ThemeColors { get; set; } = new();
+
+    /// <summary>Los colores de fila cambiados por el usuario en ese tema.</summary>
+    public Dictionary<string, string> ColorsOf(string theme) =>
+        theme == Themes.Light ? StatusColors : ThemeColors.TryGetValue(theme, out var c) ? c : new Dictionary<string, string>();
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -88,6 +98,8 @@ public sealed class AppSettings
         Protocol = Protocol,
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),
+        Theme = Theme,
+        ThemeColors = ThemeColors.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value)),
         DirtyWarningThreshold = DirtyWarningThreshold,
         Parallelism = Parallelism,
     };

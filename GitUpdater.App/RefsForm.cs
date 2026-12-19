@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Ramas y tags de un repositorio: crear, copiar, borrar, subir y cambiar de rama.</summary>
-public sealed class RefsForm : Form
+public sealed class RefsForm : ThemedForm
 {
     private readonly RefManager _refs;
 
@@ -318,7 +318,7 @@ public sealed class RefsForm : Form
 }
 
 /// <summary>Nombre y origen de una rama o un tag nuevos.</summary>
-public sealed class NewRefDialog : Form
+public sealed class NewRefDialog : ThemedForm
 {
     private readonly TextBox _name = new() { Dock = DockStyle.Fill };
     private readonly ComboBox _from = new() { Dock = DockStyle.Fill };
@@ -360,7 +360,7 @@ public sealed class NewRefDialog : Form
 }
 
 /// <summary>Elegir qué ramas ya fusionadas se borran.</summary>
-public sealed class CleanupDialog : Form
+public sealed class CleanupDialog : ThemedForm
 {
     private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
     private readonly List<GitRef> _branches;
@@ -389,7 +389,7 @@ public sealed class CleanupDialog : Form
 }
 
 /// <summary>Confirma el borrado de un tag, aquí y opcionalmente en el servidor.</summary>
-public sealed class DeleteTagDialog : Form
+public sealed class DeleteTagDialog : ThemedForm
 {
     private readonly CheckBox _server = new() { AutoSize = true, Dock = DockStyle.Bottom };
 

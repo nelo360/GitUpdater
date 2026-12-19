@@ -210,6 +210,14 @@ static partial class Tests
 
     static async Task ProtocolScenarios(GitRunner git)
     {
+        Console.WriteLine("\nTemas");
+        Check("automático sigue a Windows", Themes.Resolve(Themes.Auto, true).Key == Themes.DarkKey && Themes.Resolve(Themes.Auto, false).Key == Themes.Light);
+        Check("un tema desconocido es el claro", Themes.Resolve("borrado", true).Key == Themes.Light);
+        Check("cada tema tiene un color para cada estado", Themes.All.All(t => RowColors.All.All(c => t.RowDefault(c.Key).Length == 7)));
+        var saved = new AppSettings { StatusColors = { ["Error"] = "#111111" }, ThemeColors = { ["nord"] = new() { ["Error"] = "#222222" } } }.Clone();
+        Check("los colores cambiados van por tema", saved.ColorsOf(Themes.Light)["Error"] == "#111111" && saved.ColorsOf("nord")["Error"] == "#222222"
+              && saved.ColorsOf(Themes.DarkKey).Count == 0);
+
         Console.WriteLine("\nHTTPS y SSH");
         Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");
         Check("de SSH a HTTPS", RemoteUrl.ChangeProtocol("git@github.com:ana/web.git", false) == "https://github.com/ana/web.git"

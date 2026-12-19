@@ -4,7 +4,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Ayuda, cambios de cada versión e información del programa.</summary>
-public sealed class HelpForm : Form
+public sealed class HelpForm : ThemedForm
 {
     public static string Version => typeof(HelpForm).Assembly.GetName().Version?.ToString(3) ?? "?";
 
@@ -74,7 +74,7 @@ public sealed class HelpForm : Form
         using var stream = typeof(HelpForm).Assembly.GetManifestResourceStream(resource)
                            ?? throw new InvalidOperationException("Falta el texto " + resource);
         using var reader = new StreamReader(stream);
-        box.Rtf = MarkdownRtf.Convert(reader.ReadToEnd());
+        box.Rtf = MarkdownRtf.Convert(reader.ReadToEnd(), Theming.Current);
         var page = new TabPage(title) { BackColor = SystemColors.Window, Padding = new Padding(16, 8, 4, 0) };
         page.Controls.Add(box);
         return page;

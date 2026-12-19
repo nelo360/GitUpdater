@@ -54,6 +54,7 @@ static class UiSnapshots
         }
 
         ApplicationConfiguration.Initialize();
+        Theming.Init(Environment.GetEnvironmentVariable("GITUPDATER_THEME") ?? "light"); // para revisar cada tema
         var controller = new AppController();
 
         using (var main = new MainForm(controller))

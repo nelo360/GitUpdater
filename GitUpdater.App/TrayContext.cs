@@ -1,4 +1,5 @@
 using GitUpdater.Core;
+using Microsoft.Win32;
 
 namespace GitUpdater.App;
 
@@ -13,8 +14,9 @@ public sealed class TrayContext : ApplicationContext
     private readonly ShutdownGuard _guard;
     private MainForm? _form;
     private bool _exiting;
+    private readonly UserPreferenceChangedEventHandler _themeWatch;
 
-    public TrayContext(bool background)
+    public TrayContext(bool background, bool restarted = false)
     {
         _icon = new NotifyIcon
         {
@@ -27,7 +29,12 @@ public sealed class TrayContext : ApplicationContext
         _icon.BalloonTipClicked += (_, _) => ShowWindow();
 
         _interval.Tick += async (_, _) => { if (!_menu.Paused) await _c.RunAsync("automática"); };
-        _c.SettingsChanged += (_, _) => ApplySchedule(firstTime: false);
+        var ui = SynchronizationContext.Current!;
+        _c.SettingsChanged += (_, _) => { ApplySchedule(firstTime: false); ui.Post(_ => RestartIfThemeChanged(), null); };
+        // Con el tema automático, se sigue a Windows.
+        _themeWatch = (_, e) => { if (e.Category == UserPreferenceCategory.General) ui.Post(_ => RestartIfThemeChanged(), null); };
+        SystemEvents.UserPreferenceChanged += _themeWatch;
+        _c.RunFinished += (_, _) => ui.Post(_ => RestartIfThemeChanged(), null);
         _c.RunStarted += (_, _) => _icon.Text = "GitUpdater — actualizando…";
         _c.RunFinished += (_, r) => OnFinished(r.Record);
         _c.RunCancelled += (_, _) => SetTooltip();
@@ -43,7 +50,7 @@ public sealed class TrayContext : ApplicationContext
         };
 
         _guard = new ShutdownGuard(_c, ShowWindow);
-        ApplySchedule(firstTime: true, background);
+        ApplySchedule(firstTime: !restarted, background);
         SetTooltip();
         if (!background) ShowWindow();
     }
@@ -80,6 +87,18 @@ public sealed class TrayContext : ApplicationContext
         if (!_form.Visible) _form.Show();
         if (_form.WindowState == FormWindowState.Minimized) _form.WindowState = FormWindowState.Normal;
         _form.Activate();
+    }
+
+    /// <summary>El tema se aplica al arrancar. Si ahora toca otro, se reinicia, pero nunca con algo a medias.</summary>
+    private void RestartIfThemeChanged()
+    {
+        if (_exiting || Themes.Resolve(_c.Settings.Theme, Theming.SystemIsDark()).Key == Theming.Current.Key) return;
+        if (_c.IsRunning || _form?.IsBusy == true || Application.OpenForms.Cast<Form>().Any(f => f.Modal)) return;
+        var args = _form is { IsDisposed: false, Visible: true } ? "--restart" : "--restart --background";
+        _exiting = true;
+        _form?.Close(); // guarda tamaño y columnas
+        System.Diagnostics.Process.Start(Application.ExecutablePath, args);
+        ExitApp();
     }
 
     private void ApplySchedule(bool firstTime, bool background = false)
@@ -140,6 +159,7 @@ public sealed class TrayContext : ApplicationContext
     private void ExitApp()
     {
         _exiting = true;
+        SystemEvents.UserPreferenceChanged -= _themeWatch;
         _c.Cancel();
         _icon.Visible = false;
         _form?.Close();

@@ -10,7 +10,7 @@ public sealed class ConsolePanel : Panel
 
     private readonly RichTextBox _box = new()
     {
-        Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Color.FromArgb(250, 250, 250),
+        Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theming.Of(Theming.Current.Console),
         Font = new Font("Consolas", 9f), WordWrap = false, ScrollBars = RichTextBoxScrollBars.Both, DetectUrls = false,
     };
     private readonly CheckBox _detail = new() { Text = "Detalle", AutoSize = true, Margin = new Padding(12, 5, 0, 0) };
@@ -88,13 +88,13 @@ public sealed class ConsolePanel : Panel
 
     private static Color ColorOf(LogLevel level) => level switch
     {
-        LogLevel.Detail => Color.Silver,
-        LogLevel.Command => Color.FromArgb(40, 90, 160),
-        LogLevel.Output => Color.FromArgb(110, 110, 110),
-        LogLevel.Success => Color.FromArgb(30, 130, 60),
-        LogLevel.Warning => Color.FromArgb(190, 120, 0),
-        LogLevel.Error => Color.Firebrick,
-        _ => Color.FromArgb(30, 30, 30),
+        LogLevel.Detail => Theming.Of(Theming.Current.Muted),
+        LogLevel.Command => Theming.Of(Theming.Current.Command),
+        LogLevel.Output => Theming.Of(Theming.Current.Muted),
+        LogLevel.Success => Theming.Of(Theming.Current.Success),
+        LogLevel.Warning => Theming.Of(Theming.Current.Warning),
+        LogLevel.Error => Theming.Of(Theming.Current.Error),
+        _ => Theming.Of(Theming.Current.Text),
     };
 
     private void Flush()
@@ -131,7 +131,7 @@ public sealed class ConsolePanel : Panel
     {
         _box.SelectionStart = _box.TextLength;
         _box.SelectionLength = 0;
-        _box.SelectionColor = Color.Gray;
+        _box.SelectionColor = Theming.Of(Theming.Current.Muted);
         _box.AppendText($"{e.Time:HH:mm:ss}  ");
         _box.SelectionColor = ColorOf(e.Level);
         _box.SelectionFont = e.Level == LogLevel.Command ? new Font(_box.Font, FontStyle.Bold) : _box.Font;

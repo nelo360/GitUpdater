@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Lo que ha llegado a todos los repositorios, en una sola lista.</summary>
-public sealed class NewsForm : Form
+public sealed class NewsForm : ThemedForm
 {
     private readonly NewsReader _news;
     private readonly IReadOnlyList<string> _repos;

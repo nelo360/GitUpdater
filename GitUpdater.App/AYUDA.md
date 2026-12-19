@@ -19,6 +19,8 @@ GitUpdater actualiza todos tus repositorios a la vez y te avisa de los que neces
 
 Las filas se colorean según el estado. Los colores se cambian o se quitan en **Herramientas > Ajustes > Colores**.
 
+Allí se elige también el **tema**: Claro, Oscuro, Consola, Nord, Solarized claro, Medianoche o Automático (según Windows). Cada tema guarda sus propios colores de fila. Al cambiarlo, la aplicación se reinicia.
+
 Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista para subirlos; puedes cancelar.
 
 ## Acciones sobre un repositorio

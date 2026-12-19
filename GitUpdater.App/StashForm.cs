@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Guardar cambios a medias y recuperarlos.</summary>
-public sealed class StashForm : Form
+public sealed class StashForm : ThemedForm
 {
     private readonly StashManager _stash;
     private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };

@@ -11,13 +11,15 @@ namespace GitUpdater.Core;
 public static class MarkdownRtf
 {
     // Colores de la tabla: 1 texto, 2 gris, 3 enlace, 4 fondo del código.
-    private const string Header =
-        @"{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Consolas;}}" +
-        @"{\colortbl;\red32\green32\blue32;\red110\green110\blue110;\red0\green90\blue180;\red242\green242\blue242;}\viewkind4\uc1 ";
+    /// <summary>La tabla de colores RTF a partir de colores «#RRGGBB».</summary>
+    internal static string ColorTable(params string[] colors) => @"{\colortbl;" + string.Concat(colors.Select(c =>
+        $@"\red{System.Convert.ToByte(c.Substring(1, 2), 16)}\green{System.Convert.ToByte(c.Substring(3, 2), 16)}\blue{System.Convert.ToByte(c.Substring(5, 2), 16)};")) + "}";
 
-    public static string Convert(string markdown)
+    public static string Convert(string markdown, Theme? theme = null)
     {
-        var rtf = new StringBuilder(Header);
+        var t = theme ?? Themes.All[0];
+        var rtf = new StringBuilder(@"{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}{\f1 Consolas;}}"
+            + ColorTable(t.Text, t.Muted, t.Link, t.Code) + @"\viewkind4\uc1 ");
         var text = Regex.Replace(markdown.Replace("\r\n", "\n"), "<!--.*?-->", "", RegexOptions.Singleline);
         var lines = text.Split('\n');
         var paragraph = new StringBuilder();

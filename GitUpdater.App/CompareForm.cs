@@ -3,7 +3,7 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>Qué commits tiene cada rama y no la otra; desde aquí se puede traer uno suelto a la actual.</summary>
-public sealed class CompareForm : Form
+public sealed class CompareForm : ThemedForm
 {
     private readonly RefManager _refs;
     private readonly string _current, _other;

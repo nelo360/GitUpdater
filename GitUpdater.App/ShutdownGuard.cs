@@ -8,7 +8,7 @@ namespace GitUpdater.App;
 /// el usuario decide en la pantalla de Windows si apaga de todos modos o cancela.
 /// Permanece oculta hasta entonces (Windows solo permite bloquear a quien tiene una ventana visible).
 /// </summary>
-public sealed class ShutdownGuard : Form
+public sealed class ShutdownGuard : ThemedForm
 {
     private const int WmQueryEndSession = 0x0011, WmEndSession = 0x0016;
 

@@ -15,6 +15,14 @@ internal static class Program
         using var showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         using var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
 
+        var restarted = args.Contains("--restart");
+        if (!isFirst && restarted)
+        {
+            // La anterior se está cerrando para cambiar de tema: se espera a que suelte el testigo.
+            try { isFirst = mutex.WaitOne(TimeSpan.FromSeconds(20)); }
+            catch (AbandonedMutexException) { isFirst = true; }
+        }
+
         if (!isFirst)
         {
             // Ya hay una abierta: se le pide que muestre su ventana y se sale.
@@ -24,11 +32,12 @@ internal static class Program
 
         GitUpdater.Core.ActivityLog.EnableFile(GitUpdater.Core.AppPaths.LogsDir);
         ApplicationConfiguration.Initialize();
+        Theming.Init(GitUpdater.Core.SettingsStore.Load().Theme);
         // Para que los avisos de progreso lleguen al hilo de la interfaz aunque aún no exista ninguna ventana.
         SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
 
         var background = args.Contains("--background", StringComparer.OrdinalIgnoreCase);
-        using var context = new TrayContext(background);
+        using var context = new TrayContext(background, restarted);
 
         var ui = SynchronizationContext.Current!;
         var waiter = new Thread(() =>

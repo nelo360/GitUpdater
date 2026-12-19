@@ -5,7 +5,7 @@ namespace GitUpdater.App;
 public sealed record PushItem(RepoResult Repo, List<string> Commits);
 
 /// <summary>Lista qué se va a subir a cada servidor y deja elegir los repositorios.</summary>
-public sealed class PushDialog : Form
+public sealed class PushDialog : ThemedForm
 {
     private readonly IReadOnlyList<PushItem> _items;
     private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
@@ -94,7 +94,7 @@ public sealed class PushDialog : Form
 }
 
 /// <summary>Para elegir a qué rama remota debe seguir la rama actual cuando la anterior ya no existe.</summary>
-public sealed class BranchDialog : Form
+public sealed class BranchDialog : ThemedForm
 {
     private readonly ListBox _list = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly CheckBox _none = new() { Text = "No seguir ninguna rama remota", AutoSize = true, Margin = new Padding(0, 8, 0, 0) };
@@ -152,7 +152,7 @@ public sealed class BranchDialog : Form
 }
 
 /// <summary>Pide el usuario y la contraseña (o token) de un servidor. No guarda nada: quien lo llama se los entrega a git.</summary>
-public sealed class CredentialsDialog : Form
+public sealed class CredentialsDialog : ThemedForm
 {
     private readonly TextBox _host = new() { Text = "github.com", Dock = DockStyle.Fill };
     private readonly TextBox _user = new() { Dock = DockStyle.Fill };
@@ -241,7 +241,7 @@ internal static class DialogKit
 }
 
 /// <summary>Crea una carpeta de repositorio nueva (o inicializa una existente), con primer commit y remoto opcionales.</summary>
-public sealed class NewRepoDialog : Form
+public sealed class NewRepoDialog : ThemedForm
 {
     private readonly TextBox _folder = new() { Dock = DockStyle.Fill };
     private readonly TextBox _branch = new() { Text = "main", Width = 140, Anchor = AnchorStyles.Left };
@@ -311,7 +311,7 @@ public sealed class NewRepoDialog : Form
 }
 
 /// <summary>Asigna o cambia la dirección del repositorio remoto.</summary>
-public sealed class RemoteDialog : Form
+public sealed class RemoteDialog : ThemedForm
 {
     private readonly TextBox _name = new() { Text = "origin", Width = 140, Anchor = AnchorStyles.Left };
     private readonly TextBox _url = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
@@ -359,7 +359,7 @@ public sealed class RemoteDialog : Form
 }
 
 /// <summary>Hace un commit con los archivos marcados; también permite ver o descartar sus cambios.</summary>
-public sealed class CommitDialog : Form
+public sealed class CommitDialog : ThemedForm
 {
     private readonly TextBox _message = new() { Multiline = true, Dock = DockStyle.Fill, AcceptsReturn = true, ScrollBars = ScrollBars.Vertical };
     private readonly CheckedListBox _files = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true, Font = new Font("Consolas", 9f) };
@@ -461,7 +461,7 @@ public sealed class CommitDialog : Form
 }
 
 /// <summary>Barra de progreso con botón de cancelar para las descargas.</summary>
-public sealed class ProgressDialog : Form
+public sealed class ProgressDialog : ThemedForm
 {
     private readonly Label _label = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(12, 12, 12, 0) };
     private readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 22, Style = ProgressBarStyle.Marquee, Margin = new Padding(12) };
@@ -511,7 +511,7 @@ public sealed class ProgressDialog : Form
 }
 
 /// <summary>Clona un repositorio a partir de su dirección HTTPS o SSH.</summary>
-public sealed class CloneDialog : Form
+public sealed class CloneDialog : ThemedForm
 {
     private readonly TextBox _url = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
     private readonly ComboBox _protocol = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200, Anchor = AnchorStyles.Left };
