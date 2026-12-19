@@ -8,6 +8,20 @@ public enum RemoteProtocol { Any, Https, Ssh }
 
 public enum NotifyMode { Never, OnProblems, Always }
 
+/// <summary>Qué puede hacer el doble clic sobre un repositorio de la lista (clave que se guarda y nombre que se enseña).</summary>
+public static class DoubleClickActions
+{
+    public const string Folder = "folder", Terminal = "terminal", VsCode = "vscode", Web = "web", History = "history",
+        Refs = "refs", Commit = "commit", Stash = "stash", Check = "check", Update = "update";
+
+    public static readonly IReadOnlyList<(string Key, string Label)> All = new[]
+    {
+        (Folder, "Abrir la carpeta"), (Terminal, "Abrir terminal aquí"), (VsCode, "Abrir en Visual Studio Code"),
+        (Web, "Abrir en la web"), (History, "Ver historial y README"), (Refs, "Ramas y tags"), (Commit, "Hacer commit"),
+        (Stash, "Stash (cambios guardados)"), (Check, "Comprobar este repositorio"), (Update, "Actualizar este repositorio"),
+    };
+}
+
 public sealed class AppSettings
 {
     /// <summary>Carpetas donde se buscan repositorios.</summary>
@@ -56,6 +70,9 @@ public sealed class AppSettings
     public Dictionary<string, string> ColorsOf(string theme) =>
         theme == Themes.Light ? StatusColors : ThemeColors.TryGetValue(theme, out var c) ? c : new Dictionary<string, string>();
 
+    /// <summary>Acción del doble clic en la lista (ver <see cref="DoubleClickActions"/>).</summary>
+    public string DoubleClick { get; set; } = DoubleClickActions.Folder;
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -99,6 +116,7 @@ public sealed class AppSettings
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),
         Theme = Theme,
+        DoubleClick = DoubleClick,
         ThemeColors = ThemeColors.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value)),
         DirtyWarningThreshold = DirtyWarningThreshold,
         Parallelism = Parallelism,

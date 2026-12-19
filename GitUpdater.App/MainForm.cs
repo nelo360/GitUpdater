@@ -298,10 +298,8 @@ public sealed class MainForm : ThemedForm
             browse, refs, new ToolStripSeparator(), open, term, code, web, new ToolStripSeparator(), copyPath, _miCopyCmd, new ToolStripSeparator(),
             _miCommit, undo, stash, _miRemote, _miPush, resolve, update, check, new ToolStripSeparator(), exclude,
         });
-        _menu.Opening += (_, e) =>
+        void Refresh(List<RepoResult> rows)
         {
-            var rows = SelectedAll();
-            if (rows.Count == 0) { e.Cancel = true; return; }
             var one = rows.Count == 1 ? rows[0] : null;
             var idle = !_c.IsRunning;
 
@@ -318,8 +316,31 @@ public sealed class MainForm : ThemedForm
             _miBranch.Enabled = one?.RemoteBranchGone == true;
             _miLogin.Enabled = one is not null;
             resolve.Enabled = one is not null && idle;
+        }
+        _menu.Opening += (_, e) =>
+        {
+            var rows = SelectedAll();
+            if (rows.Count == 0) e.Cancel = true;
+            else Refresh(rows);
         };
         _grid.ContextMenuStrip = _menu;
+
+        // El doble clic hace lo mismo que la opción del menú elegida en Ajustes.
+        var actions = new Dictionary<string, ToolStripItem>
+        {
+            [DoubleClickActions.Folder] = open, [DoubleClickActions.Terminal] = term, [DoubleClickActions.VsCode] = code,
+            [DoubleClickActions.Web] = web, [DoubleClickActions.History] = browse, [DoubleClickActions.Refs] = refs,
+            [DoubleClickActions.Commit] = _miCommit, [DoubleClickActions.Stash] = stash,
+            [DoubleClickActions.Check] = check, [DoubleClickActions.Update] = update,
+        };
+        _grid.CellDoubleClick += (_, e) =>
+        {
+            if (e.RowIndex < 0 || _grid.Rows[e.RowIndex].Tag is not RepoResult clicked) return;
+            Refresh(new List<RepoResult> { clicked });
+            var item = actions.GetValueOrDefault(_c.Settings.DoubleClick) ?? open;
+            if (item.Enabled) item.PerformClick();
+            else _status.Text = "Hay una ejecución en marcha: el doble clic estará disponible cuando termine.";
+        };
     }
 
     private void BuildHistory()
@@ -359,7 +380,6 @@ public sealed class MainForm : ThemedForm
         _search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; } };
 
         _grid.SelectionChanged += (_, _) => ShowDetail();
-        _grid.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) WithSelected(r => Shell.OpenFolder(r.Path)); };
         _grid.CellMouseDown += (_, e) =>
         {
             // Con el botón derecho se selecciona la fila bajo el ratón, salvo que ya forme parte de la selección.

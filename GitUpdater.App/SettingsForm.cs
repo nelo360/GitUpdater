@@ -240,6 +240,8 @@ public sealed class SettingsForm : ThemedForm
         return page;
     }
 
+    private readonly ComboBox _doubleClick = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+
     private TabPage BuildAdvancedTab()
     {
         var page = new TabPage("Avanzado") { Padding = new Padding(10) };
@@ -270,7 +272,13 @@ public sealed class SettingsForm : ThemedForm
         t.Controls.Add(th, 0, 4);
         t.SetColumnSpan(th, 2);
 
-        for (var i = 0; i < 5; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var dc = new FlowLayoutPanel { AutoSize = true, Margin = new Padding(0, 14, 0, 0), WrapContents = false };
+        dc.Controls.Add(new Label { Text = "Doble clic en un repositorio:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
+        dc.Controls.Add(_doubleClick);
+        t.Controls.Add(dc, 0, 5);
+        t.SetColumnSpan(dc, 2);
+
+        for (var i = 0; i < 6; i++) t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         return page;
     }
 
@@ -490,6 +498,8 @@ public sealed class SettingsForm : ThemedForm
         _runOnStart.Checked = _s.RunOnStart;
         _interval.Value = Math.Clamp(_s.IntervalHours, 0, 168);
         _notify.SelectedIndex = (int)_s.Notify;
+        foreach (var a in DoubleClickActions.All) _doubleClick.Items.Add(a.Label);
+        _doubleClick.SelectedIndex = Math.Max(0, DoubleClickActions.All.ToList().FindIndex(a => a.Key == _s.DoubleClick));
         _protocol.SelectedIndex = (int)_s.Protocol;
         _warnShutdown.Checked = _s.WarnOnShutdown;
         _shutdownChanges.Checked = _s.ShutdownIncludesChanges;
@@ -525,6 +535,7 @@ public sealed class SettingsForm : ThemedForm
         _s.RunOnStart = _runOnStart.Checked;
         _s.IntervalHours = (int)_interval.Value;
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
+        _s.DoubleClick = DoubleClickActions.All[Math.Max(0, _doubleClick.SelectedIndex)].Key;
         _s.Protocol = (RemoteProtocol)Math.Max(0, _protocol.SelectedIndex);
         _s.WarnOnShutdown = _warnShutdown.Checked;
         _s.ShutdownIncludesChanges = _shutdownChanges.Checked;

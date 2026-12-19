@@ -25,6 +25,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 ## Acciones sobre un repositorio
 
+El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
+
 Haz clic con el **botón derecho** sobre la fila:
 
 - **Ver historial y README:** para saber de qué va y qué ha cambiado.
