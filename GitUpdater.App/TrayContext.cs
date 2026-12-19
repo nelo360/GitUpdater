@@ -18,6 +18,11 @@ public sealed class TrayContext : ApplicationContext
     /// <summary>Lo encontrado en el último aviso de versiones nuevas; pulsar el aviso lo abre.</summary>
     private IReadOnlyList<ProductVersion>? _newVersions;
     private bool _balloonIsUpdate;
+#if FULL
+    private readonly Notifier _notifier;
+    private readonly System.Windows.Forms.Timer _snooze = new() { Interval = 3_600_000 };
+    private Notice? _last;
+#endif
     private readonly UserPreferenceChangedEventHandler _themeWatch;
 
     public TrayContext(bool background, bool restarted = false)
@@ -42,6 +47,11 @@ public sealed class TrayContext : ApplicationContext
 
         _interval.Tick += async (_, _) => { if (!_menu.Paused) await _c.RunAsync("automática"); };
         var ui = SynchronizationContext.Current!;
+#if FULL
+        _notifier = new Notifier(ui, OnNoticeButton);
+        _c.NoticeRequested += (notice, settings) => { _last = notice; _notifier.Show(notice, settings); };
+        _snooze.Tick += (_, _) => { _snooze.Stop(); if (_last is not null) _notifier.Show(_last, _c.Settings); };
+#endif
         _c.SettingsChanged += (_, _) => { ApplySchedule(firstTime: false); ui.Post(_ => RestartIfThemeChanged(), null); };
         // Con el tema automático, se sigue a Windows.
         _themeWatch = (_, e) => { if (e.Category == UserPreferenceCategory.General) ui.Post(_ => RestartIfThemeChanged(), null); };
@@ -172,6 +182,9 @@ public sealed class TrayContext : ApplicationContext
     {
         SetTooltip();
         _balloonIsUpdate = false;
+#if FULL
+        _c.Notify(Notices.ForRun(rec, _c.Results, _c.Settings));
+#else
         var notify = _c.Settings.Notify;
         if (notify == NotifyMode.Never) return;
         if (notify == NotifyMode.OnProblems && rec.Problems == 0) return;
@@ -181,7 +194,21 @@ public sealed class TrayContext : ApplicationContext
                 $"{rec.Problems} con problemas, {rec.Updated} actualizados de {rec.Total}. Pulsa para ver los detalles.", ToolTipIcon.Warning);
         else
             _icon.ShowBalloonTip(5000, "GitUpdater", $"{rec.Updated} actualizados, {rec.UpToDate} al día ({rec.Total} repositorios).", ToolTipIcon.Info);
+#endif
     }
+
+#if FULL
+    private async void OnNoticeButton(string what)
+    {
+        if (_exiting) return;
+        if (what == NotifyOptions.Snooze) { _snooze.Stop(); _snooze.Start(); return; }
+        ShowWindow();
+        // Con un diálogo abierto o algo en marcha solo se trae la ventana. Subir siempre pregunta antes.
+        if (_form is not { IsBusy: false } || _c.IsRunning || Application.OpenForms.Cast<Form>().Any(f => f.Modal)) return;
+        if (what == NotifyOptions.Push) await _form.CheckAndPushAsync();
+        else if (what == NotifyOptions.Retry) await _form.RetryFailedAsync();
+    }
+#endif
 
     private void SetTooltip()
     {
@@ -215,6 +242,10 @@ public sealed class TrayContext : ApplicationContext
             _interval.Dispose();
             _startTimer.Dispose();
             _updateTimer.Dispose();
+#if FULL
+            _notifier.Dispose();
+            _snooze.Dispose();
+#endif
         }
         base.Dispose(disposing);
     }

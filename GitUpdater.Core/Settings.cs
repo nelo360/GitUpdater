@@ -80,6 +80,15 @@ public sealed class AppSettings
     public int LogKeepDays { get; set; } = 14;
     public int LogMaxMB { get; set; } = 50;
 
+    /// <summary>Avisos de la versión completa (ver <see cref="NotifyOptions"/>).</summary>
+    public string NotifyStyle { get; set; } = NotifyOptions.WindowsStyle;
+    public List<string> NotifyTasks { get; set; } = new() { NotifyOptions.Manual, NotifyOptions.Automatic, NotifyOptions.OnStart, NotifyOptions.Actions };
+    public List<string> NotifyButtons { get; set; } = new() { NotifyOptions.Details, NotifyOptions.Push, NotifyOptions.Retry };
+    /// <summary>Segundos que dura la mini barra; 0 = hasta cerrarla.</summary>
+    public int NotifySeconds { get; set; } = 10;
+    public bool NotifySound { get; set; }
+    public bool NotifyQuietFullscreen { get; set; } = true;
+
     /// <summary>A partir de cuántos archivos con cambios sin commit se avisa.</summary>
     public int DirtyWarningThreshold { get; set; } = 25;
 
@@ -123,6 +132,12 @@ public sealed class AppSettings
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),
         Theme = Theme,
+        NotifyStyle = NotifyStyle,
+        NotifyTasks = new List<string>(NotifyTasks),
+        NotifyButtons = new List<string>(NotifyButtons),
+        NotifySeconds = NotifySeconds,
+        NotifySound = NotifySound,
+        NotifyQuietFullscreen = NotifyQuietFullscreen,
         LogKeepDays = LogKeepDays,
         LogMaxMB = LogMaxMB,
         CheckToolUpdates = CheckToolUpdates,

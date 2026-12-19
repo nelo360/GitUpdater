@@ -699,6 +699,7 @@ public sealed class MainForm : ThemedForm
         var done = new List<string>();
         var failed = new List<string>();
         var cancelled = false;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var ct = BeginBusy($"Subiendo {chosen.Count} repositorio(s)");
         try
         {
@@ -722,10 +723,16 @@ public sealed class MainForm : ThemedForm
         {
             var msg = cancelled ? $"Subida cancelada: {done.Count} subidos antes de parar." : $"✓ Subidos {done.Count} repositorio(s).";
             _status.Text = msg;
-            if (cancelled) ActivityLog.Warning("acción", "⊘ " + msg); else ActivityLog.Success("acción", msg);
+            if (cancelled) ActivityLog.Warning("acción", "⊘ " + msg);
+            else
+            {
+                ActivityLog.Success("acción", msg);
+                NotifyIfAway("Subir commits", true, msg, clock);
+            }
             return;
         }
 
+        NotifyIfAway("Subir commits", false, $"No se pudieron subir {failed.Count}.", clock);
         var text = $"Subidos correctamente: {done.Count}";
         if (done.Count > 0) text += "\n  " + string.Join("\n  ", done);
         text += $"\n\nNo se pudieron subir: {failed.Count}\n  " + string.Join("\n  ", failed);
@@ -735,13 +742,27 @@ public sealed class MainForm : ThemedForm
 
     private HelpForm? _helpForm;
 
-    /// <summary>Una sola ventana de ayuda, que no bloquea la principal.</summary>
     public void OpenUpdates(IReadOnlyList<ProductVersion>? known = null)
     {
         using var dlg = new UpdatesForm(_c, known);
         dlg.ShowDialog(this);
     }
 
+    /// <summary>Botón «Reintentar» de un aviso: vuelve a actualizar los que tienen problemas.</summary>
+    public async Task RetryFailedAsync()
+    {
+        foreach (var path in _c.Results.Where(r => r.Status.IsProblem()).Select(r => r.Path).ToList())
+        {
+            if (IsBusy || _c.IsRunning) return;
+            await RunActionAsync($"Actualizar {Shell.Shorten(path)}", async ct =>
+            {
+                var fresh = await _c.RecheckAsync(path, ct);
+                return new ActionOutcome(true, fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
+            });
+        }
+    }
+
+    /// <summary>Una sola ventana de ayuda, que no bloquea la principal.</summary>
     public void OpenHelp(int tab = 0)
     {
         if (_helpForm is null || _helpForm.IsDisposed) _helpForm = new HelpForm(_c.Git);
@@ -961,6 +982,7 @@ public sealed class MainForm : ThemedForm
         var ct = BeginBusy(title);
         ActionOutcome outcome;
         var cancelled = false;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         try { outcome = await work(ct); }
         catch (OperationCanceledException) { cancelled = true; outcome = new(false, "Cancelado."); }
         catch (Exception ex) { outcome = new(false, ex.Message); }
@@ -972,6 +994,8 @@ public sealed class MainForm : ThemedForm
             _status.Text = $"{title}: cancelado.";
             return;
         }
+
+        NotifyIfAway(title, outcome.Ok, outcome.Message, clock);
 
         var first = outcome.Message.Split('\n')[0].Trim();
         if (outcome.Ok)
@@ -986,6 +1010,12 @@ public sealed class MainForm : ThemedForm
         ActivityLog.Warning("acción", outcome.Message);
         _status.Text = $"✗ {title}: ha fallado.";
         MessageBox.Show(this, outcome.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    /// <summary>Solo si ha tardado y no se está mirando GitUpdater.</summary>
+    private void NotifyIfAway(string what, bool ok, string message, System.Diagnostics.Stopwatch clock)
+    {
+        if (clock.Elapsed.TotalSeconds >= 5 && Form.ActiveForm is null) _c.Notify(Notices.ForAction(what, ok, message, _c.Settings));
     }
 
     private void ExcludeRepo(RepoResult r)

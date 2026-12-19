@@ -68,7 +68,11 @@ public sealed class SettingsForm : ThemedForm
             using var dlg = new ProtocolDialog(git, _controller.Results.Select(x => x.Path).ToList(), _protocol.SelectedIndex == (int)RemoteProtocol.Ssh);
             dlg.ShowDialog(this);
         };
+#if FULL
+        _notify.Items.AddRange(new object[] { "Nunca", "Solo si hay algo que hacer", "Al terminar siempre" });
+#else
         _notify.Items.AddRange(new object[] { "Nunca", "Solo si hay problemas", "Al terminar siempre" });
+#endif
 
         // Una sola tabla: pestañas arriba (ocupan todo lo que sobra) y botones abajo.
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 2 };
@@ -78,6 +82,9 @@ public sealed class SettingsForm : ThemedForm
         var tabs = new TabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(BuildSearchTab());
         tabs.TabPages.Add(BuildRunTab());
+#if FULL
+        tabs.TabPages.Add(BuildNotifyTab());
+#endif
         tabs.TabPages.Add(BuildAccountTab());
         tabs.TabPages.Add(BuildAdvancedTab());
         tabs.TabPages.Add(BuildColorsTab());
@@ -160,6 +167,76 @@ public sealed class SettingsForm : ThemedForm
         return page;
     }
 
+#if FULL
+    private static readonly int[] NotifyDurations = { 5, 10, 30, 0 };
+    private readonly ComboBox _notifyStyle = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private readonly ComboBox _notifySeconds = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
+    private readonly CheckBox _notifySound = new() { Text = "Con sonido", AutoSize = true };
+    private readonly CheckBox _notifyQuiet = new() { Text = "No molestar con algo a pantalla completa", AutoSize = true };
+    private readonly Dictionary<string, CheckBox> _notifyTasks = NotifyOptions.Tasks.ToDictionary(t => t.Key, t => new CheckBox { Text = t.Label, AutoSize = true });
+    private readonly Dictionary<string, CheckBox> _notifyButtons = NotifyOptions.Buttons.ToDictionary(b => b.Key, b => new CheckBox { Text = b.Label, AutoSize = true });
+
+    private TabPage BuildNotifyTab()
+    {
+        var page = new TabPage("Notificaciones") { Padding = new Padding(10) };
+        var flow = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+        page.Controls.Add(flow);
+
+        _notifyStyle.Items.AddRange(new object[] { "Notificación de Windows", "Mini barra junto al reloj" });
+        _notifySeconds.Items.AddRange(new object[] { "5 segundos", "10 segundos", "30 segundos", "Hasta que la cierre" });
+        Control Row(string label, Control field)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            row.Controls.Add(new Label { Text = label, AutoSize = false, Width = 140, Margin = new Padding(0, 6, 6, 0) });
+            row.Controls.Add(field);
+            return row;
+        }
+        flow.Controls.Add(Row("Estilo", _notifyStyle));
+        flow.Controls.Add(Row("Cuándo avisar", _notify));
+        flow.Controls.Add(Row("La barra se cierra", _notifySeconds));
+        flow.Controls.Add(_notifySound);
+        flow.Controls.Add(_notifyQuiet);
+        flow.Controls.Add(Hint("Avisar al terminar:"));
+        foreach (var box in _notifyTasks.Values) flow.Controls.Add(box);
+        flow.Controls.Add(Hint("Botones:"));
+        foreach (var box in _notifyButtons.Values) flow.Controls.Add(box);
+
+        var test = new Button { Text = "Probar notificación", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 10, 0, 0) };
+        test.Click += (_, _) =>
+        {
+            var s = _s.Clone();
+            NotifyFromForm(s);
+            s.NotifyQuietFullscreen = false;
+            _controller.Notify(new Notice("Actualización terminada", "3 actualizados · 2 por subir · 1 con problemas\nzeus: hay cambios sin guardar",
+                true, 2, Notices.ButtonsFor(s, 2, 1)), s);
+        };
+        flow.Controls.Add(test);
+        _notifyStyle.SelectedIndexChanged += (_, _) => _notifySeconds.Enabled = _notifyStyle.SelectedIndex == 1;
+        return page;
+    }
+
+    private void NotifyToForm()
+    {
+        _notifyStyle.SelectedIndex = _s.NotifyStyle == NotifyOptions.BarStyle ? 1 : 0;
+        _notifySeconds.Enabled = _notifyStyle.SelectedIndex == 1;
+        _notifySeconds.SelectedIndex = Math.Max(0, Array.IndexOf(NotifyDurations, _s.NotifySeconds));
+        _notifySound.Checked = _s.NotifySound;
+        _notifyQuiet.Checked = _s.NotifyQuietFullscreen;
+        foreach (var (key, box) in _notifyTasks) box.Checked = _s.NotifyTasks.Contains(key);
+        foreach (var (key, box) in _notifyButtons) box.Checked = _s.NotifyButtons.Contains(key);
+    }
+
+    private void NotifyFromForm(AppSettings s)
+    {
+        s.NotifyStyle = _notifyStyle.SelectedIndex == 1 ? NotifyOptions.BarStyle : NotifyOptions.WindowsStyle;
+        s.NotifySeconds = NotifyDurations[Math.Max(0, _notifySeconds.SelectedIndex)];
+        s.NotifySound = _notifySound.Checked;
+        s.NotifyQuietFullscreen = _notifyQuiet.Checked;
+        s.NotifyTasks = _notifyTasks.Where(p => p.Value.Checked).Select(p => p.Key).ToList();
+        s.NotifyButtons = _notifyButtons.Where(p => p.Value.Checked).Select(p => p.Key).ToList();
+    }
+#endif
+
     private TabPage BuildRunTab()
     {
         var page = new TabPage("Cuándo ejecutar") { Padding = new Padding(10) };
@@ -180,11 +257,13 @@ public sealed class SettingsForm : ThemedForm
         flow.Controls.Add(interval);
         flow.Controls.Add(Gap());
 
+#if !FULL
         var notify = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         notify.Controls.Add(new Label { Text = "Notificar al terminar:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         notify.Controls.Add(_notify);
         flow.Controls.Add(notify);
         flow.Controls.Add(Gap());
+#endif
         flow.Controls.Add(_toolUpdates);
         flow.Controls.Add(Gap());
         flow.Controls.Add(_warnShutdown);
@@ -511,6 +590,9 @@ public sealed class SettingsForm : ThemedForm
         UpdateGitInfo();
         _startWithWindows.Checked = _s.StartWithWindows;
         _runOnStart.Checked = _s.RunOnStart;
+#if FULL
+        NotifyToForm();
+#endif
         _logDays.Value = Math.Clamp(_s.LogKeepDays, 1, 365);
         _logMb.Value = Math.Clamp(_s.LogMaxMB, 5, 1000);
         _toolUpdates.Checked = _s.CheckToolUpdates;
@@ -551,6 +633,9 @@ public sealed class SettingsForm : ThemedForm
         _s.GitPath = git;
         _s.StartWithWindows = _startWithWindows.Checked;
         _s.RunOnStart = _runOnStart.Checked;
+#if FULL
+        NotifyFromForm(_s);
+#endif
         _s.LogKeepDays = (int)_logDays.Value;
         _s.LogMaxMB = (int)_logMb.Value;
         _s.CheckToolUpdates = _toolUpdates.Checked;

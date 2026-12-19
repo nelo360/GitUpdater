@@ -123,7 +123,7 @@ static class UiSnapshots
 
         // La ruta de git detectada se enseña en el cuadro, pero al guardar no se fija como ruta manual.
         var fromForm = typeof(SettingsForm).GetMethod("FromForm", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
-        var gitBox = Find<TextBox>(Find<TabControl>(settings)!.TabPages[3])!;
+        var gitBox = Find<TextBox>(Find<TabControl>(settings)!.TabPages.Cast<TabPage>().Single(p => p.Text == "Avanzado"))!;
         var detected = GitRunner.Locate(null);
         var ok1 = (bool)fromForm.Invoke(settings, null)! && settings.Result.GitPath == "" && gitBox.Text == detected;
         gitBox.Text = typeof(object).Assembly.Location; // un archivo que existe, distinto de git
@@ -342,6 +342,13 @@ static class UiSnapshots
         {
             Show(logs);
             Save(logs, Path.Combine(outDir, "37-registros.png"));
+        }
+
+        using (var bar = new MiniBar(new Notice("Actualización terminada", "3 actualizados · 2 por subir", true, 2, new[] { "details", "push", "retry" }), 0, _ => { }))
+        {
+            bar.Show();
+            Pump();
+            Save(bar, Path.Combine(outDir, "38-mini-barra.png"));
         }
 
         return ok1 && ok2 && ok3 ? 0 : 1;

@@ -60,7 +60,7 @@ try {
 
     # 2) Versión ligera: la aplicación sin .NET, metida dentro del lanzador
     dotnet publish GitUpdater.App -c Release -r win-x64 --self-contained false `
-        -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $carga
+        -p:Light=true -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false -o $carga
     if ($LASTEXITCODE -ne 0) { throw 'La publicación de la carga ha fallado.' }
 
     # El lanzador se compila con el compilador de C# que trae Windows (.NET Framework 4.x): no necesita nada más instalado

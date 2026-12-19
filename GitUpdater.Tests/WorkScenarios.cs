@@ -1,3 +1,4 @@
+using GitUpdater.App;
 using GitUpdater.Core;
 
 static partial class Tests
@@ -223,6 +224,23 @@ static partial class Tests
               && UpdateCheck.Compare("10.0.10", "10.0.9") > 0 && UpdateCheck.Compare("2.51.0", "2.51.0.windows.0") == 0);
         Check("sin versión instalada o sin consulta no hay actualización",
               !new ProductVersion("x", null, "2.0").HasUpdate && !new ProductVersion("x", "1.0", null).HasUpdate && new ProductVersion("x", "1.0", "1.1").HasUpdate);
+
+        Console.WriteLine("\nAvisos");
+        var rows = new List<RepoResult> { new() { Path = @"C:\a\zeus", Status = RepoStatus.Error, Detail = "cambios <sin> guardar\nmás" },
+            new() { Path = @"C:\a\web", Status = RepoStatus.UpToDate, Branch = "main", Ahead = 2 } };
+        var run = RunRecord.From(rows, DateTime.Now, "manual");
+        var cfg = new AppSettings();
+        var notice = Notices.ForRun(run, rows, cfg)!;
+        Check("resume, nombra el primer problema y pone los botones que tocan", notice.Body == "0 actualizados · 1 por subir · 1 con problemas\nzeus: cambios <sin> guardar"
+              && string.Join(",", notice.Buttons) == "details,push,retry", notice.Body);
+        Check("no avisa de tareas sin marcar ni con «nunca»", Notices.ForRun(RunRecord.From(rows, DateTime.Now, "comprobación"), rows, cfg) is null
+              && Notices.ForRun(run, rows, new AppSettings { Notify = NotifyMode.Never }) is null);
+        Check("«solo si hay algo que hacer» calla cuando no lo hay", Notices.ForRun(RunRecord.From(new List<RepoResult>(), DateTime.Now, "manual"), new List<RepoResult>(), cfg) is null);
+#if FULL
+        var xml = new Windows.Data.Xml.Dom.XmlDocument();
+        xml.LoadXml(Notifier.ToastXml(notice, false));
+        Check("el XML de la notificación es válido y lleva los botones", xml.GetElementsByTagName("action").Count == 3);
+#endif
 
         Console.WriteLine("\nHTTPS y SSH");
         Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");

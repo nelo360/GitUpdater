@@ -29,6 +29,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 **Ver > Registros** enseña lo que ha hecho GitUpdater, con filtro por tipo y búsqueda, y permite copiarlo, exportarlo a .zip o borrarlo. Cuántos días se guardan y cuánto ocupan se elige en **Ajustes > Avanzado**.
 
+Al terminar una tarea avisa con una **notificación de Windows** o una **mini barra** junto al reloj, con botones para ver los detalles, subir lo pendiente, reintentar o posponer. Se configura en **Ajustes > Notificaciones**. La versión **Light** solo muestra el aviso sencillo de la bandeja.
+
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
 Haz clic con el **botón derecho** sobre la fila:

@@ -38,6 +38,13 @@ public sealed class AppController
     public event EventHandler? ResultsChanged;
     public event EventHandler? SettingsChanged;
 
+    /// <summary>Un aviso que hay que enseñar (una acción terminada o la prueba desde Ajustes).</summary>
+    public event Action<Notice, AppSettings>? NoticeRequested;
+    public void Notify(Notice? notice, AppSettings? settings = null)
+    {
+        if (notice is not null) NoticeRequested?.Invoke(notice, settings ?? Settings);
+    }
+
     public AppController()
     {
         Settings = SettingsStore.Load();
