@@ -40,7 +40,7 @@ Haz clic con el **botón derecho** sobre la fila:
 
 En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo.
 
-Si **mantienes pulsado** el ratón sobre la fila (o la **barra espaciadora**), se ve un resumen que desaparece al soltar.
+Si **dejas el ratón encima** de la fila, se ve un resumen que desaparece al salir de ella. También sale manteniendo pulsado el botón o la **barra espaciadora**, y se cierra al soltar.
 
 En **Ramas y tags**, abrir un tag enseña su mensaje, si está subido y los commits desde el tag anterior. En la ventana de un commit, los nombres de sus tags también se pueden pulsar.
 

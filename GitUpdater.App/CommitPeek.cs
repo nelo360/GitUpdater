@@ -3,13 +3,13 @@ using GitUpdater.Core;
 namespace GitUpdater.App;
 
 /// <summary>
-/// Vista previa de un commit mientras se mantiene pulsado el botón del ratón sobre su fila (o la barra espaciadora).
-/// Al soltar desaparece. No coge el foco.
+/// Vista previa de un commit al dejar el ratón quieto sobre su fila, al mantener pulsado o con la barra espaciadora.
+/// Desaparece al salir de la fila o al soltar. No coge el foco.
 /// </summary>
 public sealed class CommitPeek : ThemedForm
 {
-    public const string Hint = "Doble clic o Enter: abrir  ·  Mantener pulsado o Espacio: vista previa";
-    private const int HoldMs = 450, TickMs = 50;
+    public const string Hint = "Doble clic o Enter: abrir  ·  Deja el ratón encima (o Espacio): vista previa";
+    private const int HoldMs = 450, TickMs = 50, HoverMs = 600;
 
     private readonly Label _text = new() { Location = new Point(10, 8), AutoSize = true, MaximumSize = new Size(480, 0), UseMnemonic = false, Text = "Leyendo…" };
 
@@ -63,6 +63,11 @@ public sealed class CommitPeek : ThemedForm
         var origin = Point.Empty;
         CommitRef? target = null;
 
+        // Al pasar el ratón: se abre cuando se queda quieto sobre una fila y se cierra al salir de ella.
+        var hover = new System.Windows.Forms.Timer { Interval = HoverMs };
+        ListViewItem? under = null, clicked = null;
+        var last = Point.Empty;
+
         void Hide()
         {
             timer.Stop();
@@ -72,10 +77,16 @@ public sealed class CommitPeek : ThemedForm
 
         void Open(CommitRef commit, Point near)
         {
-            peek = new CommitPeek(git, commit);
-            var area = Screen.FromPoint(near).WorkingArea;
-            peek.Location = new Point(Math.Max(area.Left, Math.Min(near.X + 16, area.Right - 520)),
-                                      Math.Max(area.Top, Math.Min(near.Y + 16, area.Bottom - 440)));
+            var shown = peek = new CommitPeek(git, commit);
+            // Se recoloca cuando crece al cargar, para que no se salga de la pantalla ni tape el puntero.
+            void Place()
+            {
+                var area = Screen.FromPoint(near).WorkingArea;
+                var y = near.Y + 16 + shown.Height <= area.Bottom ? near.Y + 16 : near.Y - 16 - shown.Height;
+                shown.Location = new Point(Math.Max(area.Left, Math.Min(near.X + 16, area.Right - shown.Width)), Math.Max(area.Top, y));
+            }
+            shown.SizeChanged += (_, _) => Place();
+            Place();
             peek.Show(list.FindForm());
         }
 
@@ -88,8 +99,28 @@ public sealed class CommitPeek : ThemedForm
             if (Math.Abs(moved.X - origin.X) > SystemInformation.DragSize.Width || Math.Abs(moved.Y - origin.Y) > SystemInformation.DragSize.Height) { Hide(); return; }
             if ((held += TickMs) >= HoldMs && target is not null) Open(target, origin);
         };
+        hover.Tick += (_, _) =>
+        {
+            hover.Stop();
+            if (under is null || peek is not null || Form.ActiveForm != list.FindForm()) return;
+            if (list.ClientRectangle.Contains(list.PointToClient(Cursor.Position)) && of(under) is { } commit) Open(commit, Cursor.Position);
+        };
+        list.MouseMove += (_, e) =>
+        {
+            if (e.Button != MouseButtons.None || e.Location == last) return;
+            last = e.Location;
+            var item = list.GetItemAt(e.X, e.Y);
+            if (item != under) { Hide(); clicked = null; under = item; }
+            if (peek is not null) return;
+            hover.Stop();
+            if (under is not null && under != clicked) hover.Start();
+        };
+        list.MouseLeave += (_, _) => { hover.Stop(); under = null; if (!timer.Enabled) Hide(); };
+        list.MouseWheel += (_, _) => { hover.Stop(); under = null; Hide(); };
         list.MouseDown += (_, e) =>
         {
+            hover.Stop();
+            clicked = list.GetItemAt(e.X, e.Y); // tras un clic no vuelve a salir sola en esa fila
             Hide();
             if (e.Button != MouseButtons.Left || e.Clicks > 1 || list.GetItemAt(e.X, e.Y) is not { } item) return;
             (target, origin, held) = (of(item), Cursor.Position, 0);
@@ -104,8 +135,8 @@ public sealed class CommitPeek : ThemedForm
             if (of(item) is { } commit) Open(commit, list.PointToScreen(new Point(item.Bounds.Left + 60, item.Bounds.Bottom)));
         };
         list.KeyUp += (_, e) => { if (e.KeyCode == Keys.Space) Hide(); };
-        list.LostFocus += (_, _) => Hide();
-        list.Disposed += (_, _) => { Hide(); timer.Dispose(); };
+        list.LostFocus += (_, _) => { hover.Stop(); Hide(); };
+        list.Disposed += (_, _) => { Hide(); timer.Dispose(); hover.Dispose(); };
 
         // La última en añadirse se acopla más afuera: queda debajo de la lista.
         list.Parent?.Controls.Add(new Label { Text = Hint, Dock = DockStyle.Bottom, Height = 18, AutoEllipsis = true, ForeColor = SystemColors.GrayText });
