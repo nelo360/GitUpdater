@@ -2,7 +2,9 @@
 # GitHub es el escaparate para descargar.
 # Orden:  .\publicar.ps1  →  commit  →  git push (a los dos)  →  .\subir-release.ps1
 # Los servidores se toman de los remotos de git que apunten a gitlab.com y a github.com.
-# Tokens (no se guardan): variables GITLAB_TOKEN y GITHUB_TOKEN, o se piden al ejecutar.
+# Tokens: variables GITLAB_TOKEN y GITHUB_TOKEN, o se piden al ejecutar y, si quieres, se guardan cifrados para tu
+# usuario de Windows en %APPDATA%\GitUpdater-publicar (fuera del proyecto). Uno rechazado se borra solo.
+#       .\subir-release.ps1 -Olvidar        borra los tokens guardados
 #   GitLab: permiso «api».  GitHub: token «fine-grained» con «Contents: Read and write» sobre el repositorio.
 # Si la versión ya está publicada en uno de los dos, se salta ese.
 #       .\subir-release.ps1 -Simular        solo comprueba y enseña lo que subiría
@@ -10,6 +12,7 @@
 param(
     [string]$Carpeta = (Join-Path $PSScriptRoot 'dist'),
     [switch]$Simular,
+    [switch]$Olvidar,
     [ValidateSet('gitlab', 'github')][string]$Solo
 )
 
@@ -21,6 +24,12 @@ trap {
     exit 1
 }
 Set-Location $PSScriptRoot
+$guardados = Join-Path $env:APPDATA 'GitUpdater-publicar'
+if ($Olvidar) {
+    Remove-Item (Join-Path $guardados '*.token') -ErrorAction SilentlyContinue
+    Write-Host 'Tokens guardados borrados. Siguen siendo válidos hasta que los revoques en GitLab o GitHub.'
+    return
+}
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $proyecto = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'GitUpdater.App\GitUpdater.App.csproj'))
@@ -74,11 +83,31 @@ try {
     if ($Simular) { Write-Host 'Simulación: no se ha subido nada.'; return }
     if ((Read-Host "¿Publicar $tag? (s/N)") -ne 's') { return }
 
+    # La variable de entorno manda; si no, el guardado (cifrado con DPAPI: solo lo abre tu usuario en este equipo).
     function Get-Token([string]$Variable, [string]$Pregunta) {
         $valor = [Environment]::GetEnvironmentVariable($Variable)
         if ($valor) { return $valor }
-        $seguro = Read-Host $Pregunta -AsSecureString
+        $archivo = Join-Path $guardados "$Variable.token"
+        $seguro = $null
+        if (Test-Path $archivo) {
+            try { $seguro = ConvertTo-SecureString ([IO.File]::ReadAllText($archivo).Trim()) }
+            catch { Write-Warning "No se puede leer el token guardado en $archivo; escríbelo de nuevo." }
+        }
+        $nuevo = -not $seguro
+        if ($nuevo) { $seguro = Read-Host $Pregunta -AsSecureString }
+        if ($nuevo -and $seguro.Length -and (Read-Host '¿Guardarlo cifrado para la próxima vez? (s/N)') -eq 's') {
+            New-Item -ItemType Directory -Force $guardados | Out-Null
+            [IO.File]::WriteAllText($archivo, (ConvertFrom-SecureString $seguro))
+        }
         (New-Object Net.NetworkCredential '', $seguro).Password
+    }
+
+    # Un token caducado o revocado no debe quedarse guardado fallando cada vez.
+    function Remove-RejectedToken([string]$Variable, $Fallo) {
+        if ($Fallo.Exception.Response -and [int]$Fallo.Exception.Response.StatusCode -eq 401) {
+            Remove-Item (Join-Path $guardados "$Variable.token") -ErrorAction SilentlyContinue
+            throw "El token de $Variable no vale (401). Si estaba guardado, se ha borrado: vuelve a ejecutar y pega uno nuevo."
+        }
     }
 
     # ¿Existe ya? Un 404 es que no; cualquier otro fallo (token, red) detiene la publicación.
@@ -120,8 +149,12 @@ try {
         Write-Host "Publicada en GitHub: https://github.com/$Proyecto/releases/tag/$tag"
     }
 
-    if ($destinos.Contains('gitlab')) { Publish-GitLab $destinos['gitlab'] }
-    if ($destinos.Contains('github')) { Publish-GitHub $destinos['github'] }
+    if ($destinos.Contains('gitlab')) {
+        try { Publish-GitLab $destinos['gitlab'] } catch { Remove-RejectedToken 'GITLAB_TOKEN' $_; throw }
+    }
+    if ($destinos.Contains('github')) {
+        try { Publish-GitHub $destinos['github'] } catch { Remove-RejectedToken 'GITHUB_TOKEN' $_; throw }
+    }
     if (-not [Console]::IsInputRedirected) { Read-Host 'Pulsa Intro para cerrar' | Out-Null }
 }
 finally {
