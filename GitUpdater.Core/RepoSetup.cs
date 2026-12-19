@@ -158,13 +158,17 @@ public sealed class RepoSetup
 
     // ── Repositorio remoto ───────────────────────────────────────────────────────
 
-    /// <summary>El primer remoto configurado (nombre y dirección), o null si no tiene ninguno.</summary>
+    /// <summary>El remoto principal (nombre y dirección), o null si no tiene ninguno.</summary>
     public async Task<(string Name, string Url)?> GetRemoteAsync(string repo, CancellationToken ct = default)
     {
-        var name = (await Git(repo, ct, "remote")).Lines.FirstOrDefault();
-        if (name is null) return null;
-        var url = await Git(repo, ct, "remote", "get-url", name);
-        return url.Ok ? (name, url.Text) : null;
+        var all = await Remotes.ListAsync(_git, repo, ct);
+        return all.Count > 0 ? all[0] : null;
+    }
+
+    public async Task<ActionOutcome> RemoveRemoteAsync(string repo, string name, CancellationToken ct = default)
+    {
+        var r = await Git(repo, ct, "remote", "remove", name);
+        return new(r.Ok, r.Ok ? $"Remoto '{name}' quitado. En el servidor no se ha borrado nada." : "No se pudo quitar:\n" + Clean(r.Message));
     }
 
     /// <summary>Comprueba el nombre y la dirección del remoto; devuelve el motivo si no valen, o null.</summary>
@@ -193,6 +197,9 @@ public sealed class RepoSetup
         var lines = new List<string> { exists ? $"Remoto '{name}' cambiado a {url}." : $"Remoto '{name}' asignado: {url}." };
         var branch = (await Git(repo, ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
         var ok = true;
+        // Un remoto secundario no se queda con la rama: solo se enlaza si no sigue a otro que exista.
+        var followed = branch.Length == 0 ? "" : (await Git(repo, ct, "config", "--get", $"branch.{branch}.remote")).Text;
+        var link = followed == name || !(await Git(repo, ct, "remote")).Lines.Contains(followed);
 
         if (fetch || pushFirst)
         {
@@ -205,11 +212,13 @@ public sealed class RepoSetup
                 return new(false, string.Join("\n", lines));
             }
 
-            if (branch.Length > 0 && (await Git(repo, ct, "rev-parse", "--verify", "--quiet", $"refs/remotes/{name}/{branch}")).Ok)
+            if (link && branch.Length > 0 && (await Git(repo, ct, "rev-parse", "--verify", "--quiet", $"refs/remotes/{name}/{branch}")).Ok)
             {
                 var up = await Git(repo, ct, "branch", $"--set-upstream-to={name}/{branch}");
                 lines.Add(up.Ok ? $"La rama '{branch}' ahora sigue a {name}/{branch}." : Clean(up.Message));
             }
+            else if (!link)
+                lines.Add($"La rama '{branch}' sigue bajando de {followed}; para subir a '{name}' usa «Subir».");
             else if (!pushFirst)
                 lines.Add(branch.Length > 0 ? $"El servidor aún no tiene la rama '{branch}'." : "No estás en ninguna rama.");
         }
@@ -220,8 +229,8 @@ public sealed class RepoSetup
             else if (!(await Git(repo, ct, "rev-parse", "--verify", "--quiet", "HEAD")).Ok) { lines.Add("No se subió nada: la rama aún no tiene commits."); ok = false; }
             else
             {
-                var push = await _git.RunSigningInAsync(repo, name, new[] { "push", "-u", name, branch }, ct);
-                if (push.Ok) lines.Add($"Rama '{branch}' subida y enlazada con {name}/{branch}.");
+                var push = await _git.RunSigningInAsync(repo, name, link ? new[] { "push", "-u", name, branch } : new[] { "push", name, branch }, ct);
+                if (push.Ok) lines.Add($"Rama '{branch}' subida {(link ? "y enlazada con" : "a")} {name}/{branch}.");
                 else
                 {
                     ok = false;

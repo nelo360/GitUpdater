@@ -19,7 +19,7 @@ pushed, and lets you push them, with a summary of everything that happened.
 
 ## Download and install
 
-Get the files from [Releases](https://gitlab.com/nelo360/gitupdater/-/releases).
+Get the files from [Releases](https://github.com/nelo360/GitUpdater/releases).
 
 | File | Size | When to use it |
 |---|---|---|
@@ -62,6 +62,8 @@ Closing the window keeps the app in the tray; quit with **Salir** in the tray ic
   clone, delete, merge with a conflict preview, compare, cherry-pick, clean up merged ones), stash, open folder,
   terminal, VS Code or web page. Double-click runs the action you choose in Settings.
 - **Subir pendientes:** lists unpushed commits and pushes the repositories you tick.
+- **Several remotes** (say GitLab and GitHub): each one's status is shown, and you can push to all of them at once.
+  Pulling only uses the remote the branch tracks.
 - **Repositorio:** create, clone, or explore a remote repository before cloning it.
 - **Ver:** what's new across all repositories, live console of every git command, and saved logs.
 - **Commits and tags:** double-click to open them, or hover to preview.
@@ -102,11 +104,12 @@ Add your changes to `CHANGELOG.md` under `## Sin publicar`.
 
 ### Releasing (maintainer)
 
-The built-in updater reads **GitLab** releases, so that project must stay public.
+The built-in updater reads **GitLab** releases, so that project must stay public. GitHub releases are for downloads.
 
 1. `.\publicar.ps1`, then commit.
-2. Push to GitLab (`origin` must point to gitlab.com when running the next step).
-3. `.\subir-release.ps1` (asks for a GitLab token with `api` scope; `-Simular` for a dry run).
+2. Push to both: `git push origin main` and `git push github main`.
+3. `.\subir-release.ps1` publishes to both (`-Simular` for a dry run, `-Solo github` for one). It asks for a GitLab
+   token with `api` scope and a GitHub token with `Contents: Read and write`.
 
 ## License
 

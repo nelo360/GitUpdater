@@ -115,8 +115,12 @@ public sealed class AppSettings
     public int CommitMessageHeight { get; set; }
     public Dictionary<string, float> ColumnWidths { get; set; } = new();
 
+    /// <summary>A qué remotos se sube en los repositorios con varios («ruta|remoto» → sí o no).</summary>
+    public Dictionary<string, bool> PushRemotes { get; set; } = new();
+
     public AppSettings Clone() => new()
     {
+        PushRemotes = new Dictionary<string, bool>(PushRemotes),
         ConsoleVisible = ConsoleVisible,
         ConsoleDetail = ConsoleDetail,
         Folders = new List<string>(Folders),

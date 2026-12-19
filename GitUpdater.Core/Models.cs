@@ -62,6 +62,13 @@ public sealed class RepoResult
     /// <summary>La rama remota a la que sigue la rama local ya no existe.</summary>
     public bool RemoteBranchGone { get; set; }
 
+    /// <summary>Todos los remotos, solo cuando hay más de uno.</summary>
+    public List<RemoteState> Remotes { get; set; } = new();
+
+    /// <summary>Remotos secundarios a los que falta subir.</summary>
+    [JsonIgnore]
+    public IEnumerable<RemoteState> OtherPending => Remotes.Where(x => !x.Primary && x.Pending);
+
     /// <summary>Commits locales que el remoto aún no tiene.</summary>
     public int Ahead { get; set; }
 
@@ -84,11 +91,12 @@ public sealed class RepoResult
 
     /// <summary>Hay commits por subir y el remoto no ha avanzado: un push normal funcionaría.</summary>
     [JsonIgnore]
-    public bool CanPush => Ahead > 0 && Behind == 0 && Branch.Length > 0 && Status is RepoStatus.UpToDate or RepoStatus.Updated;
+    public bool CanPush => (Ahead > 0 || OtherPending.Any()) && Behind == 0 && Branch.Length > 0 && Status is RepoStatus.UpToDate or RepoStatus.Updated;
 
     /// <summary>El estado que se enseña: con commits sin subir no se dice «Al día», aunque no haya nada que bajar.</summary>
     [JsonIgnore]
-    public string StateLabel => CanPush ? "Por subir" : Status.Label();
+    public string StateLabel => !CanPush ? Status.Label()
+        : Ahead > 0 ? "Por subir" : "Por subir a " + string.Join(", ", OtherPending.Select(x => x.Name));
 
     /// <summary>El de la lista: «Al día» solo habla del servidor, así que se añade lo que falta por guardar.</summary>
     [JsonIgnore]
@@ -131,7 +139,7 @@ public sealed class RunRecord
         Skipped = results.Count(r => r.Status == RepoStatus.Skipped),
         Problems = results.Count(r => r.Status.IsProblem()),
         Warned = results.Count(r => r.Warnings.Count > 0),
-        Items = results.Where(r => r.Status != RepoStatus.UpToDate || r.Warnings.Count > 0).ToList(),
+        Items = results.Where(r => r.Status != RepoStatus.UpToDate || r.Warnings.Count > 0 || r.CanPush).ToList(),
     };
 }
 

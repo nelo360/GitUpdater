@@ -46,6 +46,15 @@ Haz clic con el **botón derecho** sobre la fila. La acción del doble clic sale
 - **Abrir** y **Copiar:** carpeta, terminal, VS Code, web, ruta y comando sugerido.
 - **Más:** deshacer el último commit (solo si aún no lo has subido), cambiar el remoto, iniciar sesión y excluir.
 
+## Varios remotos
+
+Un repositorio puede tener más de un remoto (por ejemplo, GitLab y GitHub). La lista lo indica junto a la rama y el panel de abajo enseña cómo está cada uno.
+
+- **Bajar** se baja solo del remoto que sigue la rama.
+- **Subir pendientes** muestra una casilla por remoto y recuerda lo que marques. Un remoto que aún no tiene la rama sale sin marcar.
+- Si solo le falta a un remoto secundario, el estado dice «Por subir a github».
+- **Más > Asignar / cambiar repositorio remoto** permite elegir cuál editar, añadir otro escribiendo un nombre nuevo, o quitarlo (no borra nada en el servidor).
+
 ## Comparar archivos y carpetas
 
 Solo en la versión completa. **Herramientas > Comparar archivos o carpetas…** pone dos archivos lado a lado, o enseña en árbol qué cambia entre dos carpetas (doble clic en un archivo para compararlo). **F8** salta a la diferencia siguiente y **Mayús+F8** a la anterior; con clic (y Mayús+clic) se eligen líneas y **Ctrl+C** las copia. Es de solo lectura.

@@ -542,7 +542,7 @@ public sealed class MainForm : ThemedForm
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.ListLabel, Shell.Shorten(r.Path), r.Branch,
+            r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
@@ -585,6 +585,12 @@ public sealed class MainForm : ThemedForm
         if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
+        if (r.Remotes.Count > 1)
+        {
+            lines.Add("");
+            lines.Add("Remotos:");
+            lines.AddRange(r.Remotes.Select(x => $"    {x.Name}{(x.Primary ? " (se baja de él)" : "")}: {x.Summary}   {ActivityLog.Redact(x.Url)}"));
+        }
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Notes.Any()) { lines.Add(""); lines.AddRange(r.Notes.Select(w => "⚠ " + w)); }
         if (r.ChangedFiles.Count > 0) lines.AddRange(r.ChangedFiles.Take(50).Select(f => "    " + f));
@@ -759,12 +765,20 @@ public sealed class MainForm : ThemedForm
 
         PushItem[] items;
         BeginBusy("Leyendo los commits pendientes");
-        try { items = await Task.WhenAll(pushable.Select(async r => new PushItem(r, await _c.UnpushedAsync(r.Path)))); }
+        try
+        {
+            items = await Task.WhenAll(pushable.Select(async r => new PushItem(r,
+                // Si al principal no le falta nada, se enseña lo que le falta al otro.
+                r.Ahead == 0 && r.OtherPending.FirstOrDefault() is { } other && _c.Git is { } git
+                    ? await Remotes.CommitsForAsync(git, r.Path, other.Name, r.Branch)
+                    : await _c.UnpushedAsync(r.Path))));
+        }
         finally { EndBusy(); }
 
         using var dlg = new PushDialog(items, _c.Git);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
+        _c.SavePushRemotes(dlg.Choices);
         var chosen = dlg.Selected;
         var done = new List<string>();
         var failed = new List<string>();
@@ -778,7 +792,9 @@ public sealed class MainForm : ThemedForm
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(chosen[i].Path.TrimEnd('\\', '/'));
                 _status.Text = $"Subiendo {i + 1} de {chosen.Count}… {Shell.Shorten(chosen[i].Path)}";
-                var outcome = await _c.PushAsync(chosen[i].Path, ct);
+                var outcome = dlg.RemotesFor(chosen[i]) is { } remotes
+                    ? await _c.PushToAsync(chosen[i].Path, remotes, ct)
+                    : await _c.PushAsync(chosen[i].Path, ct);
                 if (outcome.Ok) ActivityLog.Success(name, "✓ " + outcome.Message);
                 else ActivityLog.Error(name, "✗ " + outcome.Message);
                 (outcome.Ok ? done : failed).Add(outcome.Ok
@@ -1028,9 +1044,14 @@ public sealed class MainForm : ThemedForm
 
     private async Task AssignRemoteAsync(RepoResult r)
     {
-        var current = await _c.GetRemoteAsync(r.Path);
-        using var dlg = new RemoteDialog(r.Path, r.Branch, current);
+        var remotes = await _c.RemotesAsync(r.Path);
+        using var dlg = new RemoteDialog(r.Path, r.Branch, remotes);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
+        if (dlg.Remove)
+        {
+            await RunActionAsync($"Quitar el remoto '{dlg.RemoteName}' ({Shell.Shorten(r.Path)})", _ => _c.RemoveRemoteAsync(r.Path, dlg.RemoteName));
+            return;
+        }
         await RunActionAsync($"Asignar el remoto '{dlg.RemoteName}' ({Shell.Shorten(r.Path)})", ct =>
             _c.SetRemoteAsync(r.Path, dlg.RemoteName, dlg.Url, dlg.Fetch, dlg.PushFirst, ct));
     }

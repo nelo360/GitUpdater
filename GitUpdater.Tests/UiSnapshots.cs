@@ -368,11 +368,25 @@ static class UiSnapshots
         var pushable = results.Where(r => r.CanPush).ToList();
         using (var push = new PushDialog(pushable.Select(r => new PushItem(r, Enumerable.Range(1, r.Ahead).Select(n => $"abc{n}de{n} Cambio número {n} (Nelo)").ToList())).ToList()))
         { Show(push); Save(push, Path.Combine(outDir, "4-subir.png")); }
+        var two = new RepoResult
+        {
+            Path = results[3].Path, Branch = "main", Ahead = 1, Status = RepoStatus.UpToDate,
+            Remotes =
+            {
+                new() { Name = "origin", Primary = true, Published = true, Ahead = 1, Included = true },
+                new() { Name = "github", Published = true, Ahead = 3, Included = true },
+                new() { Name = "upstream", Published = true, Behind = 2 },
+            },
+        };
+        using (var push = new PushDialog(new[] { new PushItem(two, new List<string> { "abc1234 Cambio de ejemplo (Nelo)" }) }))
+        { Show(push); Save(push, Path.Combine(outDir, "47-subir-remotos.png")); }
+        using (var rd = new RemoteDialog(results[3].Path, "main", new[] { ("origin", "https://gitlab.com/ana/ejemplo.git"), ("github", "https://github.com/ana/ejemplo.git") }))
+        { Show(rd); Save(rd, Path.Combine(outDir, "48-remotos.png")); }
         using (var branch = new BranchDialog(results[5].Path, "bugfix-2.1.x-swx2", new[] { "origin/bugfix-2.1.x", "origin/main", "origin/2.0.x" }))
         { Show(branch); Save(branch, Path.Combine(outDir, "5-rama.png")); }
         using (var nr = new NewRepoDialog(Path.Combine(home, "Documents") + Path.DirectorySeparatorChar))
         { Show(nr); Save(nr, Path.Combine(outDir, "7-nuevo-repo.png")); }
-        using (var rd = new RemoteDialog(results[7].Path, "main", null))
+        using (var rd = new RemoteDialog(results[7].Path, "main", Array.Empty<(string, string)>()))
         { Show(rd); Save(rd, Path.Combine(outDir, "8-remoto.png")); }
         using (var cd = new CommitDialog(results[3].Path, new[] { new FileChange(" M", "src/App.tsx"), new FileChange(" M", "src/pages/Contacto.tsx"), new FileChange("??", "src/nuevo.ts") }))
         { Show(cd); Save(cd, Path.Combine(outDir, "9-commit.png")); }

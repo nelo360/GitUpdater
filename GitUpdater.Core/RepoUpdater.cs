@@ -50,6 +50,7 @@ public sealed class RepoUpdater
             var result = await core(repo, ct);
             result.Path = repo;
             result.PushedAt = await LastPushAsync(repo, ct);
+            result.Remotes = await Remotes.StatesAsync(_git, _settings, repo, fetch: result.Status != RepoStatus.Error, ct);
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
         }
@@ -356,8 +357,31 @@ public sealed class RepoUpdater
         if (remote.Length == 0 || merge.Length == 0)
             return new(false, $"La rama '{branch}' no sigue a ninguna rama remota, así que no sé dónde subirla.");
 
-        var push = await _git.RunSigningInAsync(repo, remote, new[] { "push", remote, $"HEAD:{merge}" }, ct);
-        if (push.Ok) return new(true, $"Subido a {remote}/{merge.Replace("refs/heads/", "")}.");
+        return await PushOneAsync(repo, remote, merge, ct);
+    }
+
+    /// <summary>Sube la rama actual a cada remoto pedido; en los que no sigue, a la rama del mismo nombre.</summary>
+    public async Task<ActionOutcome> PushToAsync(string repo, IReadOnlyList<string> remotes, CancellationToken ct = default)
+    {
+        var branch = (await Git(repo, ct, "symbolic-ref", "--quiet", "--short", "HEAD")).Text;
+        if (branch.Length == 0) return new(false, "No está en ninguna rama (HEAD suelto).");
+        if (remotes.Count == 0) return new(false, "No hay ningún remoto marcado.");
+        var followed = (await Git(repo, ct, "config", "--get", $"branch.{branch}.remote")).Text;
+        var merge = (await Git(repo, ct, "config", "--get", $"branch.{branch}.merge")).Text;
+
+        var results = new List<ActionOutcome>();
+        foreach (var remote in remotes)
+        {
+            var one = await PushOneAsync(repo, remote, remote == followed && merge.Length > 0 ? merge : $"refs/heads/{branch}", ct);
+            results.Add(one.Ok ? one : new(false, $"{remote}: {one.Message}"));
+        }
+        return new(results.All(r => r.Ok), string.Join("\n", results.Select(r => r.Message)));
+    }
+
+    private async Task<ActionOutcome> PushOneAsync(string repo, string remote, string target, CancellationToken ct)
+    {
+        var push = await _git.RunSigningInAsync(repo, remote, new[] { "push", remote, $"HEAD:{target}" }, ct);
+        if (push.Ok) return new(true, $"Subido a {remote}/{target.Replace("refs/heads/", "")}.");
 
         var msg = push.Message;
         if (GitErrors.IsAuthFailure(msg))

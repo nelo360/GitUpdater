@@ -1,10 +1,16 @@
-﻿# Publica en GitLab (Releases) lo que generó publicar.ps1, para que la app pueda actualizarse sola.
-# Orden:  .\publicar.ps1  →  commit  →  git push  →  .\subir-release.ps1
-# Necesita un token de GitLab con permiso «api»: variable GITLAB_TOKEN o se pide al ejecutar (no se guarda).
-#       .\subir-release.ps1 -Simular     solo comprueba y enseña lo que subiría
+﻿# Publica en GitLab y en GitHub (Releases) lo que generó publicar.ps1. La app se actualiza sola desde GitLab;
+# GitHub es el escaparate para descargar.
+# Orden:  .\publicar.ps1  →  commit  →  git push (a los dos)  →  .\subir-release.ps1
+# Los servidores se toman de los remotos de git que apunten a gitlab.com y a github.com.
+# Tokens (no se guardan): variables GITLAB_TOKEN y GITHUB_TOKEN, o se piden al ejecutar.
+#   GitLab: permiso «api».  GitHub: token «fine-grained» con «Contents: Read and write» sobre el repositorio.
+# Si la versión ya está publicada en uno de los dos, se salta ese.
+#       .\subir-release.ps1 -Simular        solo comprueba y enseña lo que subiría
+#       .\subir-release.ps1 -Solo github    publica en uno solo
 param(
     [string]$Carpeta = (Join-Path $PSScriptRoot 'dist'),
-    [switch]$Simular
+    [switch]$Simular,
+    [ValidateSet('gitlab', 'github')][string]$Solo
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,9 +44,18 @@ $subido = @(git branch -r --contains $commit)
 $aviso = if ($pendiente.Count) { "Hay cambios sin commit (haz commit y git push):`n" + ($pendiente -join "`n") } elseif (-not $subido.Count) { 'El último commit no está subido (git push).' } else { '' }
 if ($aviso) { if ($Simular) { Write-Warning $aviso } else { throw $aviso } }
 
-$origen = (git remote get-url origin).Trim()
-if ($origen -notmatch 'gitlab\.com[:/](?<p>.+?)(\.git)?/?$') { throw "El remoto origin no es de gitlab.com: $origen" }
-$api = 'https://gitlab.com/api/v4/projects/' + [uri]::EscapeDataString($Matches.p)
+$destinos = [ordered]@{}
+foreach ($remoto in @(git remote)) {
+    $url = (git remote get-url $remoto).Trim()
+    if ($url -match '(?<servidor>gitlab|github)\.com[:/](?<p>.+?)(\.git)?/?$') {
+        if (-not $destinos.Contains($Matches.servidor)) { $destinos[$Matches.servidor] = $Matches.p }
+    }
+}
+if ($Solo) {
+    if (-not $destinos.Contains($Solo)) { throw "Ningún remoto de git apunta a $Solo.com" }
+    $destinos = @{ $Solo = $destinos[$Solo] }
+}
+if (-not $destinos.Count) { throw 'Ningún remoto de git apunta a gitlab.com ni a github.com.' }
 
 $notas = ([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CHANGELOG.md')),
         "(?ms)^## $([regex]::Escape($version))\s*?\r?\n(.*?)(?=^## |\z)")).Groups[1].Value.Trim()
@@ -55,25 +70,58 @@ try {
 
     Write-Host "Versión $tag sobre $($commit.Substring(0, 7))"
     $archivos | ForEach-Object { '  {0}  ({1:N1} MB)' -f $_.Name, ($_.Length / 1MB) }
+    $destinos.Keys | ForEach-Object { "  → $_.com/$($destinos[$_])" }
     if ($Simular) { Write-Host 'Simulación: no se ha subido nada.'; return }
-    if ((Read-Host "¿Publicar $tag en GitLab? (s/N)") -ne 's') { return }
+    if ((Read-Host "¿Publicar $tag? (s/N)") -ne 's') { return }
 
-    $token = $env:GITLAB_TOKEN
-    if (-not $token) {
-        $seguro = Read-Host 'Token de GitLab (permiso api)' -AsSecureString
-        $token = (New-Object Net.NetworkCredential '', $seguro).Password
+    function Get-Token([string]$Variable, [string]$Pregunta) {
+        $valor = [Environment]::GetEnvironmentVariable($Variable)
+        if ($valor) { return $valor }
+        $seguro = Read-Host $Pregunta -AsSecureString
+        (New-Object Net.NetworkCredential '', $seguro).Password
     }
-    $cabecera = @{ 'PRIVATE-TOKEN' = $token }
 
-    $enlaces = foreach ($a in $archivos) {
-        $url = "$api/packages/generic/gitupdater/$version/$($a.Name)"
-        Write-Host "Subiendo $($a.Name)..."
-        Invoke-RestMethod -Method Put -Uri $url -Headers $cabecera -InFile $a.FullName -ContentType 'application/octet-stream' | Out-Null
-        @{ name = $a.Name; url = $url; link_type = 'package' }
+    # ¿Existe ya? Un 404 es que no; cualquier otro fallo (token, red) detiene la publicación.
+    function Test-Release([string]$Url, $Cabecera) {
+        try { Invoke-RestMethod -Uri $Url -Headers $Cabecera | Out-Null; $true }
+        catch { if ($_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 404) { $false } else { throw } }
     }
-    $cuerpo = @{ tag_name = $tag; ref = $commit; name = "GitUpdater $version"; description = $notas; assets = @{ links = @($enlaces) } } | ConvertTo-Json -Depth 5
-    Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $cabecera -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -ContentType 'application/json; charset=utf-8' | Out-Null
-    Write-Host "Publicada. El proyecto de GitLab (con su registro de paquetes) tiene que ser público para que la app la vea."
+
+    function Publish-GitLab([string]$Proyecto) {
+        $api = 'https://gitlab.com/api/v4/projects/' + [uri]::EscapeDataString($Proyecto)
+        $cabecera = @{ 'PRIVATE-TOKEN' = (Get-Token 'GITLAB_TOKEN' 'Token de GitLab (permiso api)') }
+        if (Test-Release "$api/releases/$tag" $cabecera) { Write-Warning "GitLab ya tiene $tag; no se toca."; return }
+        $enlaces = foreach ($a in $archivos) {
+            $url = "$api/packages/generic/gitupdater/$version/$($a.Name)"
+            Write-Host "GitLab: subiendo $($a.Name)..."
+            Invoke-RestMethod -Method Put -Uri $url -Headers $cabecera -InFile $a.FullName -ContentType 'application/octet-stream' | Out-Null
+            @{ name = $a.Name; url = $url; link_type = 'package' }
+        }
+        $cuerpo = @{ tag_name = $tag; ref = $commit; name = "GitUpdater $version"; description = $notas; assets = @{ links = @($enlaces) } } | ConvertTo-Json -Depth 5
+        Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $cabecera -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -ContentType 'application/json; charset=utf-8' | Out-Null
+        Write-Host 'Publicada en GitLab. El proyecto (con su registro de paquetes) tiene que ser público para que la app la vea.'
+    }
+
+    function Publish-GitHub([string]$Proyecto) {
+        $api = "https://api.github.com/repos/$Proyecto"
+        $cabecera = @{ Authorization = "Bearer $(Get-Token 'GITHUB_TOKEN' 'Token de GitHub (Contents: Read and write)')"; Accept = 'application/vnd.github+json' }
+        if (Test-Release "$api/releases/tags/$tag" $cabecera) { Write-Warning "GitHub ya tiene $tag; no se toca."; return }
+        try { Invoke-RestMethod -Uri "$api/commits/$commit" -Headers $cabecera | Out-Null }
+        catch { throw "GitHub no tiene el commit $($commit.Substring(0, 7)) o el token no da acceso. Súbelo antes (git push github main)." }
+        # Se crea como borrador y se publica al final: si falla una subida no queda una versión a medias a la vista.
+        $cuerpo = @{ tag_name = $tag; target_commitish = $commit; name = "GitUpdater $version"; body = $notas; draft = $true } | ConvertTo-Json
+        $release = Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $cabecera -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -ContentType 'application/json; charset=utf-8'
+        $subida = $release.upload_url -replace '\{.*$', ''
+        foreach ($a in $archivos) {
+            Write-Host "GitHub: subiendo $($a.Name)..."
+            Invoke-RestMethod -Method Post -Uri "$($subida)?name=$($a.Name)" -Headers $cabecera -InFile $a.FullName -ContentType 'application/octet-stream' | Out-Null
+        }
+        Invoke-RestMethod -Method Patch -Uri "$api/releases/$($release.id)" -Headers $cabecera -Body '{"draft":false}' -ContentType 'application/json' | Out-Null
+        Write-Host "Publicada en GitHub: https://github.com/$Proyecto/releases/tag/$tag"
+    }
+
+    if ($destinos.Contains('gitlab')) { Publish-GitLab $destinos['gitlab'] }
+    if ($destinos.Contains('github')) { Publish-GitHub $destinos['github'] }
     if (-not [Console]::IsInputRedirected) { Read-Host 'Pulsa Intro para cerrar' | Out-Null }
 }
 finally {

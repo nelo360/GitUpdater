@@ -10,6 +10,8 @@ public sealed class PushDialog : ThemedForm
     private readonly IReadOnlyList<PushItem> _items;
     private readonly CheckedListBox _list = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false };
     private readonly CommitList _commits = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
+    private readonly FlowLayoutPanel _remotes = new() { Dock = DockStyle.Top, AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Padding = new Padding(0, 0, 0, 4) };
+    private readonly Dictionary<string, bool> _choices = new();
     private readonly Label _where = new() { Dock = DockStyle.Top, Height = 40, AutoEllipsis = true, UseMnemonic = false };
     private readonly Button _ok = new() { AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.OK };
 
@@ -33,6 +35,7 @@ public sealed class PushDialog : ThemedForm
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical, Padding = new Padding(12, 0, 12, 0) };
         split.Panel1.Controls.Add(_list);
         split.Panel2.Controls.Add(_commits);
+        split.Panel2.Controls.Add(_remotes);
         split.Panel2.Controls.Add(_where);
         _commits.Columns.Add("Commit", 80);
         _commits.Columns.Add("Mensaje (doble clic para abrirlo)", 400);
@@ -66,6 +69,15 @@ public sealed class PushDialog : ThemedForm
     public IReadOnlyList<RepoResult> Selected =>
         _list.CheckedIndices.Cast<int>().Select(i => _items[i].Repo).ToList();
 
+    /// <summary>Lo que el usuario ha marcado o desmarcado («ruta|remoto» → sí o no), para recordarlo.</summary>
+    public IReadOnlyDictionary<string, bool> Choices => _choices;
+
+    /// <summary>Los remotos a los que subir ese repositorio, o null si solo tiene uno.</summary>
+    public IReadOnlyList<string>? RemotesFor(RepoResult r) => r.Remotes.Count < 2 ? null
+        : r.Remotes.Where(x => x.Behind == 0 && Ticked(r, x)).Select(x => x.Name).ToList();
+
+    private bool Ticked(RepoResult r, RemoteState x) => _choices.TryGetValue(Remotes.Key(r.Path, x.Name), out var v) ? v : x.Included;
+
     private void SetAll(bool value)
     {
         for (var i = 0; i < _list.Items.Count; i++) _list.SetItemChecked(i, value);
@@ -81,8 +93,20 @@ public sealed class PushDialog : ThemedForm
     private void ShowCommits()
     {
         _commits.Items.Clear();
+        foreach (Control old in _remotes.Controls.Cast<Control>().ToList()) old.Dispose();
         if (_list.SelectedIndex < 0) { _where.Text = ""; return; }
         var item = _items[_list.SelectedIndex];
+        if (item.Repo.Remotes.Count > 1)
+            foreach (var remote in item.Repo.Remotes)
+            {
+                var box = new CheckBox
+                {
+                    Text = $"Subir a {remote.Name}: {remote.Summary}", AutoSize = true, UseMnemonic = false,
+                    Enabled = remote.Behind == 0, Checked = remote.Behind == 0 && Ticked(item.Repo, remote),
+                };
+                box.CheckedChanged += (_, _) => _choices[Remotes.Key(item.Repo.Path, remote.Name)] = box.Checked;
+                _remotes.Controls.Add(box);
+            }
         _where.Text = $"{item.Repo.Path}\nRama: {item.Repo.Branch}" + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
         foreach (var line in item.Commits)
         {
@@ -335,27 +359,33 @@ public sealed class NewRepoDialog : ThemedForm
     }
 }
 
-/// <summary>Asigna o cambia la dirección del repositorio remoto.</summary>
+/// <summary>Asigna, cambia o quita los repositorios remotos.</summary>
 public sealed class RemoteDialog : ThemedForm
 {
-    private readonly TextBox _name = new() { Text = "origin", Width = 140, Anchor = AnchorStyles.Left };
+    private readonly ComboBox _name = new() { Text = "origin", Width = 180, Anchor = AnchorStyles.Left };
     private readonly TextBox _url = new() { Dock = DockStyle.Fill, PlaceholderText = "https://github.com/usuario/repo.git  o  git@github.com:usuario/repo.git" };
-    private readonly CheckBox _fetch = new() { Text = "Consultar el servidor y enlazar la rama actual si existe allí", AutoSize = true, Checked = true };
-    private readonly CheckBox _push = new() { Text = "Subir la rama actual y enlazarla (push)", AutoSize = true };
+    private readonly CheckBox _fetch = new() { Text = "Consultar el servidor y enlazar la rama si aún no sigue a ninguno", AutoSize = true, Checked = true };
+    private readonly CheckBox _push = new() { Text = "Subir la rama actual (push)", AutoSize = true };
 
     public string RemoteName => _name.Text.Trim();
     public string Url => _url.Text.Trim();
     public bool Fetch => _fetch.Checked;
     public bool PushFirst => _push.Checked;
 
-    public RemoteDialog(string repoPath, string branch, (string Name, string Url)? current)
+    /// <summary>Se ha pedido quitar el remoto elegido.</summary>
+    public bool Remove { get; private set; }
+
+    /// <param name="remotes">Los que ya tiene, el principal primero.</param>
+    public RemoteDialog(string repoPath, string branch, IReadOnlyList<(string Name, string Url)> remotes)
     {
         DialogKit.Setup(this, "Repositorio remoto", new Size(600, 320));
-        if (current is { } c) { _name.Text = c.Name; _url.Text = c.Url; }
+        foreach (var r in remotes) _name.Items.Add(r.Name);
+        if (remotes.Count > 0) { _name.Text = remotes[0].Name; _url.Text = remotes[0].Url; }
 
         var info = new Label
         {
-            Text = (current is null ? "Este repositorio no tiene remoto." : "Cambia la dirección del remoto actual.") +
+            Text = (remotes.Count == 0 ? "Este repositorio no tiene remoto."
+                    : "Elige un remoto para cambiar su dirección, o escribe un nombre nuevo para añadir otro.") +
                    $"\n{repoPath}  (rama '{branch}')\n\nPega la dirección que te da GitHub, GitLab… al crear el repositorio vacío.",
             AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 8),
         };
@@ -371,15 +401,33 @@ public sealed class RemoteDialog : ThemedForm
 
         var ok = DialogKit.Btn("Asignar");
         var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        var remove = DialogKit.Btn("Quitar remoto…");
+        void Pick()
+        {
+            var known = remotes.FirstOrDefault(r => r.Name == RemoteName);
+            if (known.Name is not null) _url.Text = known.Url;
+            else if (remotes.Any(r => r.Url == Url)) _url.Clear(); // era la de otro remoto
+            remove.Enabled = known.Name is not null;
+        }
+        remove.Enabled = remotes.Count > 0;
+        _name.TextChanged += (_, _) => Pick();
+        _name.SelectedIndexChanged += (_, _) => Pick();
         ok.Click += (_, _) =>
         {
             if (RepoSetup.ValidateRemote(RemoteName, Url) is { } why) { DialogKit.Warn(this, why); return; }
             DialogResult = DialogResult.OK;
         };
+        remove.Click += (_, _) =>
+        {
+            if (MessageBox.Show(this, $"Se quitará el remoto '{RemoteName}' de este repositorio. En el servidor no se borra nada.\n\n¿Quitarlo?",
+                    "GitUpdater", MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
+            Remove = true;
+            DialogResult = DialogResult.OK;
+        };
         AcceptButton = ok;
         CancelButton = cancel;
         Controls.Add(t);
-        Controls.Add(DialogKit.Buttons(cancel, ok));
+        Controls.Add(DialogKit.Buttons(cancel, ok, remove));
     }
 }
 

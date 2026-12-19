@@ -18,7 +18,7 @@ subir y te deja subirlos, con un resumen de todo lo que ha pasado.
 
 ## Descargar e instalar
 
-Los archivos están en [Releases](https://gitlab.com/nelo360/gitupdater/-/releases).
+Los archivos están en [Releases](https://github.com/nelo360/GitUpdater/releases).
 
 | Archivo | Tamaño | Cuándo usarlo |
 |---|---|---|
@@ -61,6 +61,8 @@ Al cerrar la ventana la aplicación sigue en la bandeja; se sale con **Salir** e
   ramas y tags (crear, clonar, borrar, fusionar avisando de conflictos, comparar, traer un commit y limpiar fusionadas),
   stash, abrir carpeta, terminal, VS Code o la web. El doble clic hace la acción que elijas en Ajustes.
 - **Subir pendientes:** enseña los commits sin subir y sube los repositorios que marques.
+- **Varios remotos** (por ejemplo GitLab y GitHub): se ve el estado de cada uno y se puede subir a todos a la vez.
+  Solo se baja del remoto que sigue la rama.
 - **Repositorio:** crear, clonar o explorar un remoto antes de clonarlo.
 - **Ver:** novedades de todos tus repositorios, consola en vivo con cada comando de git y registros guardados.
 - **Commits y tags:** doble clic para abrirlos o deja el ratón encima para previsualizarlos.
@@ -103,11 +105,13 @@ Los cambios se apuntan en `CHANGELOG.md` bajo `## Sin publicar`.
 
 ### Publicar una versión (mantenimiento)
 
-El actualizador interno lee las Releases de **GitLab**, así que ese proyecto tiene que seguir siendo público.
+El actualizador interno lee las Releases de **GitLab**, así que ese proyecto tiene que seguir siendo público. Las de
+GitHub son para descargar.
 
 1. `.\publicar.ps1` y commit.
-2. Push a GitLab (para el paso siguiente `origin` tiene que apuntar a gitlab.com).
-3. `.\subir-release.ps1` (pide un token de GitLab con permiso `api`; `-Simular` solo comprueba).
+2. Push a los dos: `git push origin main` y `git push github main`.
+3. `.\subir-release.ps1` publica en los dos (`-Simular` solo comprueba, `-Solo github` publica en uno). Pide un token
+   de GitLab con permiso `api` y uno de GitHub con `Contents: Read and write`.
 
 ## Licencia
 

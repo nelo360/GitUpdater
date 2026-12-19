@@ -118,6 +118,7 @@ public sealed class AppController
         settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
         settings.ConsoleDetail = Settings.ConsoleDetail;
         settings.CommitMessageHeight = Settings.CommitMessageHeight;
+        settings.PushRemotes = Settings.PushRemotes; // se eligen al subir
         settings.Normalize();
         SettingsStore.Save(settings);
         Settings = settings;
@@ -234,6 +235,38 @@ public sealed class AppController
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
         var outcome = await u.PushAsync(path, ct);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
+
+    /// <summary>Sube a los remotos elegidos (repositorios con varios) y refresca la fila.</summary>
+    public async Task<ActionOutcome> PushToAsync(string path, IReadOnlyList<string> remotes, CancellationToken ct = default)
+    {
+        var u = Updater();
+        if (u is null) return new(false, "No se encuentra git.");
+        var outcome = await u.PushToAsync(path, remotes, ct);
+        await CheckRepoAsync(path);
+        return outcome;
+    }
+
+    /// <summary>Recuerda a qué remotos sube cada repositorio.</summary>
+    public void SavePushRemotes(IReadOnlyDictionary<string, bool> choices)
+    {
+        if (choices.Count == 0) return;
+        foreach (var (key, value) in choices) Settings.PushRemotes[key] = value;
+        foreach (var r in Results)
+            foreach (var remote in r.Remotes)
+                if (choices.TryGetValue(Remotes.Key(r.Path, remote.Name), out var value)) remote.Included = value;
+        SettingsStore.Save(Settings);
+    }
+
+    public async Task<List<(string Name, string Url)>> RemotesAsync(string path) =>
+        Git is { } g ? await Remotes.ListAsync(g, path) : new();
+
+    public async Task<ActionOutcome> RemoveRemoteAsync(string path, string name)
+    {
+        if (Git is not { } git) return new(false, "No se encuentra git.");
+        var outcome = await new RepoSetup(git).RemoveRemoteAsync(path, name);
         await CheckRepoAsync(path);
         return outcome;
     }
