@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.1.14
 
 - Las notificaciones de Windows ya salen (antes se quedaban en la mini barra).
 
