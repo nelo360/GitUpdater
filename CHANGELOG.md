@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- Las notificaciones de Windows ya salen (antes se quedaban en la mini barra).
+
 ## 0.1.13
 
 - Icono nuevo: una «G» que termina en flecha.

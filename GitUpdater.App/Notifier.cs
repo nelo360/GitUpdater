@@ -37,7 +37,7 @@ public sealed class Notifier : IDisposable
         if (s.NotifyStyle == NotifyOptions.WindowsStyle)
         {
             try { ShowToast(notice, s.NotifySound); return; }
-            catch (Exception ex) { ActivityLog.Warning("aviso", "Windows no ha admitido la notificación: " + ex.Message); }
+            catch (Exception ex) { ActivityLog.Warning("aviso", $"Windows no ha admitido la notificación (0x{ex.HResult:X8}): {ex.Message}"); }
         }
         _bar = new MiniBar(notice, s.NotifySeconds, _clicked);
         _bar.Show();
@@ -65,10 +65,17 @@ public sealed class Notifier : IDisposable
             _ui.Post(_ => _clicked(what), null);
         };
         var notifier = ToastNotificationManager.CreateToastNotifier(AppId);
-        if (notifier.Setting != NotificationSetting.Enabled) throw new InvalidOperationException("las notificaciones están desactivadas en Windows.");
+        if (Disabled(notifier)) throw new InvalidOperationException("las notificaciones están desactivadas en Windows.");
         notifier.Show(toast);
         _toasts.Add(toast);
         if (_toasts.Count > 10) _toasts.RemoveAt(0);
+    }
+
+    /// <summary>Hasta que la aplicación no ha enviado su primera notificación, Windows no sabe responder («elemento no encontrado»): se envía igualmente.</summary>
+    private static bool Disabled(ToastNotifier notifier)
+    {
+        try { return notifier.Setting != NotificationSetting.Enabled; }
+        catch (Exception ex) when (ex.HResult == unchecked((int)0x80070490)) { return false; }
     }
 
     /// <summary>Windows necesita saber el nombre y el icono de quien notifica (solo para este usuario).</summary>
