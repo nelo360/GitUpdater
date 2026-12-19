@@ -14,6 +14,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Si se lanza con doble clic, la ventana no se cierra sin enseñar el error.
+trap {
+    Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
+    if (-not [Console]::IsInputRedirected) { Read-Host 'Pulsa Intro para cerrar' | Out-Null }
+    exit 1
+}
 Set-Location $PSScriptRoot
 New-Item -ItemType Directory -Force $Salida | Out-Null
 

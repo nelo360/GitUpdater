@@ -8,6 +8,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Si se lanza con doble clic, la ventana no se cierra sin enseñar el error.
+trap {
+    Write-Host "`nERROR: $($_.Exception.Message)" -ForegroundColor Red
+    if (-not [Console]::IsInputRedirected) { Read-Host 'Pulsa Intro para cerrar' | Out-Null }
+    exit 1
+}
 Set-Location $PSScriptRoot
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
@@ -29,7 +35,7 @@ if (-not $archivos[0].VersionInfo.FileVersion.StartsWith($version)) {
 $commit = (git rev-parse HEAD).Trim()
 $pendiente = @(git status --porcelain)
 $subido = @(git branch -r --contains $commit)
-$aviso = if ($pendiente.Count) { 'Hay cambios sin commit.' } elseif (-not $subido.Count) { 'El último commit no está subido (git push).' } else { '' }
+$aviso = if ($pendiente.Count) { "Hay cambios sin commit (haz commit y git push):`n" + ($pendiente -join "`n") } elseif (-not $subido.Count) { 'El último commit no está subido (git push).' } else { '' }
 if ($aviso) { if ($Simular) { Write-Warning $aviso } else { throw $aviso } }
 
 $origen = (git remote get-url origin).Trim()
@@ -68,6 +74,7 @@ try {
     $cuerpo = @{ tag_name = $tag; ref = $commit; name = "GitUpdater $version"; description = $notas; assets = @{ links = @($enlaces) } } | ConvertTo-Json -Depth 5
     Invoke-RestMethod -Method Post -Uri "$api/releases" -Headers $cabecera -Body ([Text.Encoding]::UTF8.GetBytes($cuerpo)) -ContentType 'application/json; charset=utf-8' | Out-Null
     Write-Host "Publicada. El proyecto de GitLab (con su registro de paquetes) tiene que ser público para que la app la vea."
+    if (-not [Console]::IsInputRedirected) { Read-Host 'Pulsa Intro para cerrar' | Out-Null }
 }
 finally {
     Remove-Item $temporal -Recurse -Force -ErrorAction SilentlyContinue
