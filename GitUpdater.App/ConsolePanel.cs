@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 using GitUpdater.Core;
 
 namespace GitUpdater.App;
@@ -7,6 +8,17 @@ namespace GitUpdater.App;
 public sealed class ConsolePanel : Panel
 {
     private const int MaxLines = 5000;
+    private const int TrimTo = 4000; // al llenarse se recorta de golpe, para no redibujarlo todo en cada tanda
+
+    private const int WM_SETREDRAW = 0x000B, WM_VSCROLL = 0x0115, SB_BOTTOM = 7, EM_GETSCROLLPOS = 0x04DD, EM_SETSCROLLPOS = 0x04DE;
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, ref Point point);
+
+    private Font? _bold;
 
     private readonly RichTextBox _box = new()
     {
@@ -72,6 +84,7 @@ public sealed class ConsolePanel : Panel
         {
             ActivityLog.Written -= OnWritten;
             _flush.Dispose();
+            _bold?.Dispose();
         }
         base.Dispose(disposing);
     }
@@ -103,28 +116,62 @@ public sealed class ConsolePanel : Panel
         var batch = new List<LogEntry>();
         while (batch.Count < 500 && _incoming.TryDequeue(out var e)) batch.Add(e);
 
-        var excess = _entries.Count + batch.Count - MaxLines;
         _entries.AddRange(batch);
-        if (excess > 0)
+        if (_entries.Count > MaxLines)
         {
-            _entries.RemoveRange(0, excess);
-            Rebuild();
+            _entries.RemoveRange(0, _entries.Count - TrimTo);
+            Rebuild(follow: AtEnd());
             return;
         }
 
-        _box.SuspendLayout();
-        foreach (var e in batch.Where(Passes)) Append(e);
-        _box.ResumeLayout();
-        ScrollToEnd();
+        Write(AtEnd(), () => { foreach (var e in batch.Where(Passes)) Append(e); });
     }
 
-    private void Rebuild()
+    private void Rebuild(bool follow = true) => Write(follow, () =>
     {
-        _box.SuspendLayout();
         _box.Clear();
         foreach (var e in _entries.Where(Passes)) Append(e);
-        _box.ResumeLayout();
-        ScrollToEnd();
+    });
+
+    /// <summary>¿Se está viendo el final? Si el usuario ha subido a leer, no se le arrastra abajo.</summary>
+    private bool AtEnd()
+    {
+        if (!_box.IsHandleCreated || _box.TextLength == 0) return true;
+        var last = _box.GetCharIndexFromPosition(new Point(1, _box.ClientSize.Height - 1));
+        return _box.GetLineFromCharIndex(last) >= _box.GetLineFromCharIndex(_box.TextLength) - 2;
+    }
+
+    /// <summary>Escribe sin repintar a cada línea y deja la vista al final o donde estaba, de una sola vez.</summary>
+    private void Write(bool follow, Action write)
+    {
+        var handle = _box.Handle;
+        var before = new Point();
+        SendMessage(handle, EM_GETSCROLLPOS, IntPtr.Zero, ref before);
+        var (start, length) = (_box.SelectionStart, _box.SelectionLength);
+        SendMessage(handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+        try
+        {
+            write();
+            if (follow)
+            {
+                _box.Select(_box.TextLength, 0);
+                SendMessage(handle, WM_VSCROLL, SB_BOTTOM, IntPtr.Zero);
+                var end = new Point();
+                SendMessage(handle, EM_GETSCROLLPOS, IntPtr.Zero, ref end);
+                end.X = before.X; // una línea larga no desplaza la consola hacia los lados
+                SendMessage(handle, EM_SETSCROLLPOS, IntPtr.Zero, ref end);
+            }
+            else
+            {
+                _box.Select(start, length);
+                SendMessage(handle, EM_SETSCROLLPOS, IntPtr.Zero, ref before);
+            }
+        }
+        finally
+        {
+            SendMessage(handle, WM_SETREDRAW, 1, IntPtr.Zero);
+            _box.Invalidate();
+        }
     }
 
     private void Append(LogEntry e)
@@ -134,15 +181,8 @@ public sealed class ConsolePanel : Panel
         _box.SelectionColor = Theming.Of(Theming.Current.Muted);
         _box.AppendText($"{e.Time:HH:mm:ss}  ");
         _box.SelectionColor = ColorOf(e.Level);
-        _box.SelectionFont = e.Level == LogLevel.Command ? new Font(_box.Font, FontStyle.Bold) : _box.Font;
+        _box.SelectionFont = e.Level == LogLevel.Command ? _bold ??= new Font(_box.Font, FontStyle.Bold) : _box.Font;
         _box.AppendText((e.Source.Length > 0 ? $"[{e.Source}] " : "") + e.Text + "\n");
-    }
-
-    private void ScrollToEnd()
-    {
-        _box.SelectionStart = _box.TextLength;
-        _box.SelectionLength = 0;
-        _box.ScrollToCaret();
     }
 
     /// <summary>Fuerza el volcado de lo pendiente (para las capturas y las pruebas).</summary>

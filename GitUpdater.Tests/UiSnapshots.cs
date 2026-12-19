@@ -89,6 +89,26 @@ static class UiSnapshots
             Find<ConsolePanel>(main)!.FlushNow();
             Pump();
             Save(main, Path.Combine(outDir, "1b-consola.png"));
+            var panel = Find<ConsolePanel>(main)!;
+            var box = Find<RichTextBox>(panel)!;
+            int Top() => box.GetLineFromCharIndex(box.GetCharIndexFromPosition(new Point(1, 1)));
+            int Lines() => box.GetLineFromCharIndex(box.TextLength);
+            void Log(int n)
+            {
+                for (var i = 0; i < n; i++) ActivityLog.Info("prueba", $"línea {i} " + new string('x', i % 7 == 0 ? 400 : 10));
+                panel.FlushNow();
+                Pump();
+            }
+            Log(200);
+            var follows = Lines() - Top() < 40;
+            box.Select(box.GetFirstCharIndexFromLine(20), 0);
+            box.ScrollToCaret();
+            Pump();
+            var reading = Top();
+            Log(50);
+            var stays = Top() == reading;
+            Log(6000);
+            Console.WriteLine($"Consola -> sigue al final: {follows}; no arrastra al leer arriba: {stays}; recorta: {Lines() < 5100}");
             consoleItem.Checked = false;
             Pump();
 
