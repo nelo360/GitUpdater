@@ -424,6 +424,50 @@ static class UiSnapshots
             Save(exclude, Path.Combine(outDir, "41-excluir-nombre.png"));
         }
 
+        var cmp = Path.Combine(data, "comparar-muestra");
+        void Sample(string relative, string text)
+        {
+            var path = Path.Combine(cmp, relative);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+        var sampleOld = string.Join("\n", Enumerable.Range(1, 40).Select(i => $"linea {i} = valor {i};"));
+        var sampleNew = sampleOld.Replace("valor 8;", "otro valor 8;").Replace("linea 12 = valor 12;\n", "").Replace("linea 20 = valor 20;", "linea 20 = valor 20;\n// nueva\n// otra nueva");
+        Sample("izq/src/config.cs", sampleOld);
+        Sample("der/src/config.cs", sampleNew);
+        Sample("izq/src/viejo.cs", "a");
+        Sample("der/src/nuevo.cs", "b");
+        Sample("izq/LEEME.md", "hola");
+        Sample("der/LEEME.md", "hola");
+        var runner = GitUpdater.Core.GitRunner.Create(null)!;
+        using (var files = new CompareFilesForm(runner, Path.Combine(cmp, "izq/src/config.cs"), Path.Combine(cmp, "der/src/config.cs")))
+        {
+            Show(files);
+            for (var i = 0; i < 200 && (files.Loading == Task.CompletedTask || !files.Loading.IsCompleted); i++) { Pump(); Thread.Sleep(20); }
+            Pump();
+            Save(files, Path.Combine(outDir, "43-comparar-archivos.png"));
+        }
+        using (var folders = new CompareFoldersForm(runner, Path.Combine(cmp, "izq"), Path.Combine(cmp, "der")))
+        {
+            Show(folders);
+            for (var i = 0; i < 200 && (folders.Loading == Task.CompletedTask || !folders.Loading.IsCompleted); i++) { Pump(); Thread.Sleep(20); }
+            Pump();
+            Save(folders, Path.Combine(outDir, "44-comparar-carpetas.png"));
+        }
+        using (var diffView = new DiffForm("src/config.cs", "diff --git a/src/config.cs b/src/config.cs\n--- a/src/config.cs\n+++ b/src/config.cs\n@@ -7,4 +7,4 @@\n igual\n-puerto = 80;\n+puerto = 8080;\n fin\n otra\n"))
+        {
+            Show(diffView);
+            static IEnumerable<Control> Inside(Control c) => c.Controls.Cast<Control>().SelectMany(x => Inside(x).Prepend(x));
+            Inside(diffView).OfType<CheckBox>().Single(c => c.Text == "Lado a lado").Checked = true;
+            Pump();
+            Save(diffView, Path.Combine(outDir, "46-diff-lado-a-lado.png"));
+        }
+        using (var open = new CompareOpenDialog())
+        {
+            Show(open);
+            Save(open, Path.Combine(outDir, "45-comparar-elegir.png"));
+        }
+
         using (var self = new AppUpdateForm(controller, new AppRelease("99.0.0", "- Novedad de muestra\n- Otra mejora", new Dictionary<string, string>())))
         {
             Show(self);

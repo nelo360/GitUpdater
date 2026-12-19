@@ -400,6 +400,9 @@ public sealed class MainForm : ThemedForm
         _logs.Click += (_, _) => { using var dlg = new LogsForm(); dlg.ShowDialog(this); };
         _updates.Click += (_, _) => OpenUpdates();
 #if FULL
+        var compare = new ToolStripMenuItem("Comparar archivos o carpetas…");
+        compare.Click += (_, _) => OpenCompare();
+        ((ToolStripMenuItem)_settings.OwnerItem!).DropDownItems.Insert(0, compare);
         var self = new ToolStripMenuItem("Buscar actualizaciones de GitUpdater…");
         self.Click += (_, _) => OpenAppUpdate();
         var menu = (ToolStripMenuItem)_updates.OwnerItem!;
@@ -820,6 +823,16 @@ public sealed class MainForm : ThemedForm
     {
         using var dlg = new AppUpdateForm(_c, known);
         dlg.ShowDialog(this);
+    }
+#endif
+
+#if FULL
+    private void OpenCompare()
+    {
+        using var pick = new CompareOpenDialog();
+        if (pick.ShowDialog(this) != DialogResult.OK || _c.Git is not { } git) return;
+        Form view = pick.Folders ? new CompareFoldersForm(git, pick.LeftPath, pick.RightPath) : new CompareFilesForm(git, pick.LeftPath, pick.RightPath);
+        view.Show(); // no bloquea la ventana principal
     }
 #endif
 

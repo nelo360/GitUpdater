@@ -67,6 +67,9 @@ public sealed class CommitForm : ThemedForm
     public static int PreferredMessageHeight { get; set; }
     public static Action<int>? MessageHeightChosen { get; set; }
 
+#if FULL
+    private readonly SideBySideSwitch _side;
+#endif
     private CommitDetails? _details;
     private string? _webUrl;
 
@@ -97,12 +100,18 @@ public sealed class CommitForm : ThemedForm
         var split = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Vertical };
         split.Panel1.Controls.Add(_files);
         split.Panel2.Controls.Add(_diff);
+#if FULL
+        _side = new SideBySideSwitch(_diff);
+#endif
         HandleCreated += (_, _) => split.SplitterDistance = 345;
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8) };
         bar.Controls.AddRange(new Control[] { _copy, _web, _branch, _tag, _compare });
         _branch.Visible = _tag.Visible = _compare.Visible = commit.ExploredUrl is null;
         foreach (Button b in bar.Controls) b.Enabled = false;
+#if FULL
+        bar.Controls.Add(_side.Box);
+#endif
 
         Controls.Add(split);
         Controls.Add(_grip);
@@ -202,6 +211,9 @@ public sealed class CommitForm : ThemedForm
         if (_files.SelectedItems.Count == 0 || _files.SelectedItems[0].Tag is not CommitFile file) return;
         _diff.Rtf = DiffReader.ToRtf(file.Patch, Theming.Current);
         _diff.Select(0, 0);
+#if FULL
+        _side.Show(file.Patch);
+#endif
     }
 
     private async Task CreateAsync(bool tag)

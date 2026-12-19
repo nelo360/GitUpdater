@@ -22,6 +22,13 @@ public sealed class DiffForm : ThemedForm
         var host = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = SystemColors.Window };
         host.Controls.Add(_box);
         Controls.Add(host);
+#if FULL
+        var side = new SideBySideSwitch(_box);
+        var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        bar.Controls.Add(side.Box);
+        Controls.Add(bar);
+        side.Show(diff);
+#endif
         Shown += (_, _) => { _box.Select(0, 0); _box.ScrollToCaret(); };
     }
 

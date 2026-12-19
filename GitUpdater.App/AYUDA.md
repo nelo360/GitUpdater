@@ -46,6 +46,12 @@ Haz clic con el **botón derecho** sobre la fila. La acción del doble clic sale
 - **Abrir** y **Copiar:** carpeta, terminal, VS Code, web, ruta y comando sugerido.
 - **Más:** deshacer el último commit (solo si aún no lo has subido), cambiar el remoto, iniciar sesión y excluir.
 
+## Comparar archivos y carpetas
+
+Solo en la versión completa. **Herramientas > Comparar archivos o carpetas…** pone dos archivos lado a lado, o enseña en árbol qué cambia entre dos carpetas (doble clic en un archivo para compararlo). **F8** salta a la diferencia siguiente y **Mayús+F8** a la anterior; con clic (y Mayús+clic) se eligen líneas y **Ctrl+C** las copia. Es de solo lectura.
+
+En las ventanas de commit, cambios sin guardar y stash, la casilla **Lado a lado** muestra el mismo diff en dos columnas.
+
 ## Ver un commit
 
 En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo.

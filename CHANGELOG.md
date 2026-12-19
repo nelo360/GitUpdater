@@ -2,6 +2,7 @@
 
 ## 0.1.15
 
+- Comparar archivos y carpetas (Herramientas) y vista «Lado a lado» en los diffs. Solo en la versión completa.
 - El estado indica los cambios sin guardar («Al día · 6 sin guardar») y el panel de abajo tiene un enlace para verlos.
 - Al actualizar git se avisa si hay programas usándolo y, si el instalador falla, queda un registro con el motivo.
 - Menú del botón derecho reorganizado; comprobar y actualizar sirven para varios repositorios a la vez.
