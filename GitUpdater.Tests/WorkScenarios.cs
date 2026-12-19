@@ -261,6 +261,28 @@ static partial class Tests
               && SshKeys.Classify(255, "git@github.com: Permission denied (publickey).") == SshTestResult.Denied
               && SshKeys.Classify(255, "Host key verification failed.") == SshTestResult.UnknownHost && SshKeys.Classify(255, "timeout") == SshTestResult.Failed);
 
+        Console.WriteLine("\nActualizador interno");
+        var release = AppUpdate.Parse("""
+            [{"tag_name":"v9.8.7","description":"Cosas","assets":{"links":[
+            {"name":"GitUpdater.exe","url":"https://gitlab.com/a/b/GitUpdater.exe"},
+            {"name":"raro.exe","url":"http://gitlab.com/a/raro.exe"},{"name":"otro.exe","url":"https://gitlab.com.ejemplo.invalid/otro.exe"}]}}]
+            """)!;
+        Check("lee la versión y solo admite descargas HTTPS de GitLab", release is { Version: "9.8.7", Notes: "Cosas" } && release.Files.Keys.SequenceEqual(new[] { "GitUpdater.exe" }));
+        Check("sin versiones publicadas no hay nada que instalar", AppUpdate.Parse("[]") is null && AppUpdate.Parse("""[{"tag_name":"prueba"}]""") is null);
+        var swap = Path.Combine(_base, "cambio");
+        Directory.CreateDirectory(swap);
+        var (current, next) = (Path.Combine(swap, "app.exe"), Path.Combine(swap, "nueva.exe"));
+        File.WriteAllText(current, "vieja");
+        File.WriteAllText(next, "nueva");
+        var sum = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(next))).ToLowerInvariant();
+        Check("comprueba la huella publicada", AppUpdate.HashFor($"{sum}  nueva.exe\n", "nueva.exe") == sum && AppUpdate.Matches(next, sum)
+              && !AppUpdate.Matches(current, sum) && AppUpdate.HashFor($"{sum}  otra.exe", "nueva.exe") is null);
+        AppUpdate.Swap(current, next);
+        Check("sustituye el programa y guarda el anterior", File.ReadAllText(current) == "nueva" && File.ReadAllText(AppUpdate.OldCopy(current)) == "vieja");
+        var failed = false;
+        try { AppUpdate.Swap(current, Path.Combine(swap, "no-existe.exe")); } catch (IOException) { failed = true; }
+        Check("si no se puede sustituir, lo deja como estaba", failed && File.ReadAllText(current) == "nueva");
+
         Console.WriteLine("\nHTTPS y SSH");
         Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");
         Check("de SSH a HTTPS", RemoteUrl.ChangeProtocol("git@github.com:ana/web.git", false) == "https://github.com/ana/web.git"

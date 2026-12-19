@@ -4,6 +4,7 @@
 
 - Icono nuevo: una «G» que termina en flecha.
 - Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
+- Actualizador interno (versión completa): avisa de versiones nuevas y, si aceptas, las descarga de GitLab, comprueba su huella e instala.
 - En la ventana del commit, el mensaje se ajusta a su largo y su altura se puede arrastrar (se recuerda).
 - La consola ya no da saltos al escribir y, si subes a leer, no te arrastra al final.
 - Las carpetas excluidas se gestionan en una lista con botones, en Ajustes > Dónde buscar.

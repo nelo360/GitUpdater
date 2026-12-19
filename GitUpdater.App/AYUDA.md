@@ -33,6 +33,8 @@ Al terminar una tarea avisa con una **notificación de Windows** o una **mini ba
 
 En **Ajustes > Cuenta de git > Claves SSH** hay un asistente (versión completa) para crear una clave, copiar la pública, pegarla en GitHub, GitLab o Bitbucket y probar el acceso. No sobrescribe claves ni cambia archivos sin preguntar. Con frase de paso hace falta el agente SSH de Windows, que el mismo asistente activa.
 
+La versión completa puede **actualizarse sola**: avisa cuando hay una versión nueva (o mírala en **Ayuda > Buscar actualizaciones de GitUpdater**), enseña las novedades y solo instala si pulsas **Actualizar ahora**.
+
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
 Haz clic con el **botón derecho** sobre la fila:

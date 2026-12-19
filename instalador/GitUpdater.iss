@@ -51,6 +51,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\GitUpdater.exe"; Description: "{cm:LaunchProgram,GitUpdater}"; Flags: nowait postinstall skipifsilent
+; El actualizador interno instala en silencio y pide que se vuelva a abrir.
+Filename: "{app}\GitUpdater.exe"; Parameters: "--restart"; Flags: nowait; Check: Relaunch
 
 [Code]
 function OpenEvent(Access: Cardinal; Inherit: Boolean; Name: String): THandle;
@@ -59,6 +61,11 @@ function SetEvent(Event: THandle): Boolean;
   external 'SetEvent@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): Boolean;
   external 'CloseHandle@kernel32.dll stdcall';
+
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
 
 function IsUpgrade: Boolean;
 begin

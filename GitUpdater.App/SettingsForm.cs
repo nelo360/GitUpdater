@@ -15,7 +15,11 @@ public sealed class SettingsForm : ThemedForm
     private readonly Label _gitInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 4, 0, 0) };
     private readonly Button _installGit = new() { Text = "Descargar e instalar git…", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 8, 0, 0) };
     private readonly CheckBox _startWithWindows = new() { Text = "Iniciar con Windows (queda en la bandeja del sistema)", AutoSize = true };
+#if FULL
+    private readonly CheckBox _toolUpdates = new() { Text = "Avisar si hay versiones nuevas de GitUpdater, git o .NET (una vez al día)", AutoSize = true };
+#else
     private readonly CheckBox _toolUpdates = new() { Text = "Avisar si hay versiones nuevas de git o .NET (se mira una vez al día)", AutoSize = true };
+#endif
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
     private readonly CheckBox _warnShutdown = new() { Text = "Al apagar o cerrar sesión, avisar si quedan commits sin subir", AutoSize = true };
     private readonly CheckBox _shutdownChanges = new() { Text = "Avisar también de los cambios sin commit", AutoSize = true, Margin = new Padding(22, 3, 3, 3) };

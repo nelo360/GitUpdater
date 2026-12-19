@@ -392,6 +392,12 @@ static class UiSnapshots
             Save(exclude, Path.Combine(outDir, "41-excluir-nombre.png"));
         }
 
+        using (var self = new AppUpdateForm(controller, new AppRelease("99.0.0", "- Novedad de muestra\n- Otra mejora", new Dictionary<string, string>())))
+        {
+            Show(self);
+            Save(self, Path.Combine(outDir, "42-actualizar-app.png"));
+        }
+
         return ok1 && ok2 && ok3 ? 0 : 1;
     }
 

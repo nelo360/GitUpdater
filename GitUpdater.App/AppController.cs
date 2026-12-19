@@ -70,6 +70,10 @@ public sealed class AppController
         };
     }
 
+    /// <summary>Alguien pide cerrar la aplicación (al sustituirse por una versión nueva).</summary>
+    public event Action? ExitRequested;
+    public void RequestExit() => ExitRequested?.Invoke();
+
     public GitRunner? Git => _git ??= GitRunner.Create(Settings.GitPath);
 
     /// <summary>Vuelve a buscar git (por ejemplo, justo después de instalarlo).</summary>

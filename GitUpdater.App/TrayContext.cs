@@ -22,6 +22,7 @@ public sealed class TrayContext : ApplicationContext
     private readonly Notifier _notifier;
     private readonly System.Windows.Forms.Timer _snooze = new() { Interval = 3_600_000 };
     private Notice? _last;
+    private AppRelease? _newApp;
 #endif
     private readonly UserPreferenceChangedEventHandler _themeWatch;
 
@@ -39,16 +40,31 @@ public sealed class TrayContext : ApplicationContext
         {
             var found = _balloonIsUpdate ? _newVersions : null;
             ShowWindow();
+#if FULL
+            if (_balloonIsUpdate && _newApp is { } release)
+            {
+                if (_form is { IsBusy: false } && !Application.OpenForms.Cast<Form>().Any(f => f.Modal)) _form.OpenAppUpdate(release);
+                return;
+            }
+#endif
             if (found is not null && _form is { IsBusy: false } && !Application.OpenForms.Cast<Form>().Any(f => f.Modal)) _form.OpenUpdates(found);
         };
         // Al minuto de arrancar y luego cada hora: solo consulta si hoy aún no lo ha hecho.
-        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = 3_600_000; await CheckToolUpdatesAsync(); };
+        _updateTimer.Tick += async (_, _) => { _updateTimer.Interval = 3_600_000; await CheckToolUpdatesAsync();
+#if FULL
+            await CheckAppUpdateAsync();
+#endif
+        };
         _updateTimer.Start();
 
         _interval.Tick += async (_, _) => { if (!_menu.Paused) await _c.RunAsync("automática"); };
         var ui = SynchronizationContext.Current!;
 #if FULL
         _notifier = new Notifier(ui, OnNoticeButton);
+        _c.ExitRequested += () => ui.Post(_ => ExitApp(), null);
+        // La copia que dejó la última actualización ya se puede borrar.
+        try { File.Delete(AppUpdate.OldCopy(Environment.ProcessPath!)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         _c.NoticeRequested += (notice, settings) => { _last = notice; _notifier.Show(notice, settings); };
         _snooze.Tick += (_, _) => { _snooze.Stop(); if (_last is not null) _notifier.Show(_last, _c.Settings); };
 #endif
@@ -171,12 +187,42 @@ public sealed class TrayContext : ApplicationContext
             if (news.Count == 0 || seen.Length > 1 && seen[1] == key) return;
 
             _newVersions = found;
+#if FULL
+            _newApp = null;
+#endif
             _balloonIsUpdate = true;
             _icon.ShowBalloonTip(10000, "GitUpdater: hay actualizaciones",
                 string.Join("\n", news.Select(p => $"{p.Name} {p.Latest} (tienes {p.Installed})")) + "\nPulsa para actualizar.", ToolTipIcon.Info);
         }
         catch (Exception ex) { ActivityLog.Warning("actualizaciones", "No se pudo comprobar: " + ex.Message); }
     }
+
+#if FULL
+    /// <summary>Una vez al día mira si hay un GitUpdater nuevo y avisa una sola vez por versión.</summary>
+    private async Task CheckAppUpdateAsync()
+    {
+        if (!_c.Settings.CheckToolUpdates || _c.IsRunning) return;
+        try
+        {
+            var stamp = Path.Combine(AppPaths.DataDir, "appupdate.txt");
+            var today = DateTime.Now.ToString("yyyy-MM-dd");
+            var seen = File.Exists(stamp) ? File.ReadAllLines(stamp) : Array.Empty<string>();
+            if (seen.Length > 0 && seen[0] == today) return;
+
+            var release = await AppUpdate.LatestAsync();
+            if (_exiting) return;
+            var news = release is not null && AppUpdateForm.IsNewer(release) ? release.Version : "";
+            Directory.CreateDirectory(AppPaths.DataDir);
+            File.WriteAllLines(stamp, new[] { today, news });
+            if (news.Length == 0 || seen.Length > 1 && seen[1] == news) return;
+
+            _newApp = release;
+            _balloonIsUpdate = true;
+            _icon.ShowBalloonTip(10000, $"GitUpdater {news} disponible", "Pulsa para ver las novedades y actualizar.", ToolTipIcon.Info);
+        }
+        catch (Exception ex) { ActivityLog.Warning("actualizaciones", "No se pudo comprobar GitUpdater: " + ex.Message); }
+    }
+#endif
 
     private void OnFinished(RunRecord rec)
     {

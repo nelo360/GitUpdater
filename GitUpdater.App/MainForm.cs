@@ -370,6 +370,12 @@ public sealed class MainForm : ThemedForm
         _help.Click += (_, _) => OpenHelp();
         _logs.Click += (_, _) => { using var dlg = new LogsForm(); dlg.ShowDialog(this); };
         _updates.Click += (_, _) => OpenUpdates();
+#if FULL
+        var self = new ToolStripMenuItem("Buscar actualizaciones de GitUpdater…");
+        self.Click += (_, _) => OpenAppUpdate();
+        var menu = (ToolStripMenuItem)_updates.OwnerItem!;
+        menu.DropDownItems.Insert(menu.DropDownItems.IndexOf(_updates) + 1, self);
+#endif
         _about.Click += (_, _) => OpenHelp(HelpForm.InfoTab);
         _explore.Click += async (_, _) => await ExploreAsync();
         _consoleToggle.CheckedChanged += (_, _) => SetConsoleVisible(_consoleToggle.Checked);
@@ -747,6 +753,14 @@ public sealed class MainForm : ThemedForm
         using var dlg = new UpdatesForm(_c, known);
         dlg.ShowDialog(this);
     }
+
+#if FULL
+    public void OpenAppUpdate(AppRelease? known = null)
+    {
+        using var dlg = new AppUpdateForm(_c, known);
+        dlg.ShowDialog(this);
+    }
+#endif
 
     /// <summary>Botón «Reintentar» de un aviso: vuelve a actualizar los que tienen problemas.</summary>
     public async Task RetryFailedAsync()
