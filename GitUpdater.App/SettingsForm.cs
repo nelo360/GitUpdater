@@ -10,7 +10,7 @@ public sealed class SettingsForm : ThemedForm
     private readonly ListBox _folders = new() { Dock = DockStyle.Fill, IntegralHeight = false };
     private readonly NumericUpDown _depth = new() { Minimum = 0, Maximum = 10, Width = 60 };
     private readonly CheckBox _hidden = new() { Text = "Incluir carpetas ocultas y las que empiezan por punto", AutoSize = true };
-    private readonly TextBox _exclusions = new() { Multiline = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, AcceptsReturn = true };
+    private readonly ListBox _exclusions = new() { Dock = DockStyle.Fill, IntegralHeight = false, HorizontalScrollbar = true };
     private readonly TextBox _gitPath = new() { Dock = DockStyle.Fill };
     private readonly Label _gitInfo = new() { AutoSize = true, MaximumSize = new Size(540, 0), Margin = new Padding(0, 4, 0, 0) };
     private readonly Button _installGit = new() { Text = "Descargar e instalar git…", AutoSize = true, Padding = new Padding(8, 2, 8, 2), Margin = new Padding(0, 8, 0, 0) };
@@ -113,6 +113,14 @@ public sealed class SettingsForm : ThemedForm
 
     // ── Pestañas ─────────────────────────────────────────────────────────────────
 
+    private void Exclude(string entry)
+    {
+        entry = entry.Trim();
+        if (entry.Length == 0) return;
+        var i = _exclusions.Items.Cast<string>().ToList().FindIndex(e => e.Equals(entry, StringComparison.OrdinalIgnoreCase));
+        _exclusions.SelectedIndex = i >= 0 ? i : _exclusions.Items.Add(entry);
+    }
+
     private TabPage BuildSearchTab()
     {
         var page = new TabPage("Dónde buscar") { Padding = new Padding(10) };
@@ -151,12 +159,43 @@ public sealed class SettingsForm : ThemedForm
         t.Controls.Add(_hidden, 0, 3);
         t.SetColumnSpan(_hidden, 2);
 
-        var excl = Hint("Excluir (una por línea): un nombre de carpeta, como node_modules, o una ruta completa:");
+        var excl = Hint("Carpetas que se excluyen: por su nombre (en cualquier sitio) o una ruta concreta.");
         excl.Margin = new Padding(0, 10, 0, 2);
         t.Controls.Add(excl, 0, 4);
         t.SetColumnSpan(excl, 2);
         t.Controls.Add(_exclusions, 0, 5);
-        t.SetColumnSpan(_exclusions, 2);
+
+        var addFolder = new Button { Text = "Añadir carpeta…", AutoSize = true };
+        var addName = new Button { Text = "Añadir nombre…", AutoSize = true };
+        var drop = new Button { Text = "Quitar", AutoSize = true, Enabled = false };
+        var clear = new Button { Text = "Quitar todo", AutoSize = true };
+        var exclSide = new FlowLayoutPanel { FlowDirection = FlowDirection.TopDown, AutoSize = true, WrapContents = false };
+        exclSide.Controls.AddRange(new Control[] { addFolder, addName, drop, clear });
+        t.Controls.Add(exclSide, 1, 5);
+
+        addFolder.Click += (_, _) =>
+        {
+            using var dlg = new FolderBrowserDialog { Description = "Elige una carpeta que no quieras revisar", UseDescriptionForTitle = true };
+            if (_folders.Items.Count > 0) dlg.InitialDirectory = (string)(_folders.SelectedItem ?? _folders.Items[0]!);
+            if (dlg.ShowDialog(this) == DialogResult.OK) Exclude(dlg.SelectedPath);
+        };
+        addName.Click += (_, _) =>
+        {
+            using var dlg = new ExcludeNameDialog();
+            if (dlg.ShowDialog(this) == DialogResult.OK) Exclude(dlg.Value);
+        };
+        void Drop()
+        {
+            var i = _exclusions.SelectedIndex;
+            if (i < 0) return;
+            _exclusions.Items.RemoveAt(i);
+            if (_exclusions.Items.Count > 0) _exclusions.SelectedIndex = Math.Min(i, _exclusions.Items.Count - 1);
+            else drop.Enabled = false;
+        }
+        drop.Click += (_, _) => Drop();
+        clear.Click += (_, _) => { _exclusions.Items.Clear(); drop.Enabled = false; };
+        _exclusions.SelectedIndexChanged += (_, _) => drop.Enabled = _exclusions.SelectedIndex >= 0;
+        _exclusions.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Drop(); };
 
         t.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         t.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
@@ -598,7 +637,7 @@ public sealed class SettingsForm : ThemedForm
         foreach (var f in _s.Folders) _folders.Items.Add(f);
         _depth.Value = Math.Clamp(_s.Depth, 0, 10);
         _hidden.Checked = _s.IncludeHidden;
-        _exclusions.Text = string.Join(Environment.NewLine, _s.Exclusions);
+        foreach (var e in _s.Exclusions) _exclusions.Items.Add(e);
         // Vacío = automática: se enseña la ruta que se ha encontrado, pero no se guarda como fija.
         _gitPath.Text = _s.GitPath.Length > 0 ? _s.GitPath : _detectedGit ?? "";
         UpdateGitInfo();
@@ -643,7 +682,7 @@ public sealed class SettingsForm : ThemedForm
         _s.Folders = folders;
         _s.Depth = (int)_depth.Value;
         _s.IncludeHidden = _hidden.Checked;
-        _s.Exclusions = _exclusions.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        _s.Exclusions = _exclusions.Items.Cast<string>().ToList();
         _s.GitPath = git;
         _s.StartWithWindows = _startWithWindows.Checked;
         _s.RunOnStart = _runOnStart.Checked;

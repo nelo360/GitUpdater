@@ -211,6 +211,31 @@ public sealed class CredentialsDialog : ThemedForm
     private static Label Lbl(string text) => new() { Text = text, AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(0, 6, 8, 6) };
 }
 
+/// <summary>Pide el nombre de una carpeta que excluir, proponiendo las habituales.</summary>
+public sealed class ExcludeNameDialog : ThemedForm
+{
+    private readonly ComboBox _name = new() { Width = 260 };
+
+    public string Value => _name.Text.Trim();
+
+    public ExcludeNameDialog()
+    {
+        DialogKit.Setup(this, "Excluir por nombre", new Size(420, 130));
+        _name.Items.AddRange(new object[] { "node_modules", "bin", "obj", "dist", "build", "vendor", "target", ".venv" });
+        var row = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 16, 12, 0), WrapContents = false };
+        row.Controls.Add(DialogKit.Lbl("Nombre:"));
+        row.Controls.Add(_name);
+        var ok = DialogKit.Btn("Añadir", DialogResult.OK);
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        ok.Enabled = false;
+        AcceptButton = ok;
+        CancelButton = cancel;
+        Controls.Add(row);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+        _name.TextChanged += (_, _) => ok.Enabled = Value.Length > 0 && Value.IndexOfAny(new[] { '\\', '/' }) < 0;
+    }
+}
+
 internal static class DialogKit
 {
     public static Button Btn(string text, DialogResult result = DialogResult.None) =>

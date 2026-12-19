@@ -4,6 +4,7 @@
 
 - Icono nuevo: una «G» que termina en flecha.
 - Los repositorios con commits sin subir aparecen como «Por subir», no como «Al día».
+- Las carpetas excluidas se gestionan en una lista con botones, en Ajustes > Dónde buscar.
 - Asistente de claves SSH (Ajustes > Cuenta de git), solo en la versión completa.
 - Notificaciones al terminar, de Windows o en mini barra, con botones y configurables (Ajustes > Notificaciones). La versión Light no las incluye.
 - Ventana de registros (Ver > Registros): filtrar, buscar, copiar, exportar y borrar. Límite de días y de tamaño configurable.

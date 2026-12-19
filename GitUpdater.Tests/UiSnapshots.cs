@@ -366,6 +366,12 @@ static class UiSnapshots
             Save(newKey, Path.Combine(outDir, "40-nueva-clave.png"));
         }
 
+        using (var exclude = new ExcludeNameDialog())
+        {
+            Show(exclude);
+            Save(exclude, Path.Combine(outDir, "41-excluir-nombre.png"));
+        }
+
         return ok1 && ok2 && ok3 ? 0 : 1;
     }
 
