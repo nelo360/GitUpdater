@@ -242,6 +242,25 @@ static partial class Tests
         Check("el XML de la notificación es válido y lleva los botones", xml.GetElementsByTagName("action").Count == 3);
 #endif
 
+        Console.WriteLine("\nClaves SSH");
+        var folder = Path.Combine(_base, "claves");
+        var ssh = new SshKeys(folder, SshKeys.FindTools(git.Executable)!);
+        var made = await ssh.GenerateAsync("id_prueba", "prueba@equipo", false);
+        var key = ssh.List().SingleOrDefault();
+        Check("crea la pareja de claves y la lista", made.Ok && key is { Name: "id_prueba", Type: "ed25519", Comment: "prueba@equipo" }, made.Message);
+        var original = File.ReadAllText(Path.Combine(folder, "id_prueba"));
+        Check("no sobrescribe una clave que ya existe", !(await ssh.GenerateAsync("id_prueba", "otra", false)).Ok && File.ReadAllText(Path.Combine(folder, "id_prueba")) == original);
+        Check("rechaza nombres y servidores raros", new[] { "../x", "config", "a b", "-x", "x.pub" }.All(n => !SshKeys.IsValidName(n))
+              && !SshKeys.IsValidHost("-oProxyCommand=x") && !SshKeys.IsValidHost("a b"));
+        File.WriteAllText(ssh.ConfigPath, "Host otro\n    User yo");
+        var added = ssh.AddHost("github.com", "git", "id_prueba");
+        var config = File.ReadAllText(ssh.ConfigPath);
+        Check("añade el servidor sin tocar lo que había", added.Ok && config.StartsWith("Host otro\n    User yo\n\nHost github.com\n") && config.Contains("IdentityFile ~/.ssh/id_prueba"), config);
+        Check("no repite un servidor ya configurado", !ssh.AddHost("GitHub.com", "git", "id_prueba").Ok && File.ReadAllText(ssh.ConfigPath) == config);
+        Check("interpreta las respuestas del servidor", SshKeys.Classify(1, "Hi ana! You've successfully authenticated") == SshTestResult.Ok
+              && SshKeys.Classify(255, "git@github.com: Permission denied (publickey).") == SshTestResult.Denied
+              && SshKeys.Classify(255, "Host key verification failed.") == SshTestResult.UnknownHost && SshKeys.Classify(255, "timeout") == SshTestResult.Failed);
+
         Console.WriteLine("\nHTTPS y SSH");
         Check("de HTTPS a SSH", RemoteUrl.ChangeProtocol("https://yo@gitlab.com/grupo/sub/repo", true) == "git@gitlab.com:grupo/sub/repo.git");
         Check("de SSH a HTTPS", RemoteUrl.ChangeProtocol("git@github.com:ana/web.git", false) == "https://github.com/ana/web.git"

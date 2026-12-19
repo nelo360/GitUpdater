@@ -31,6 +31,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 Al terminar una tarea avisa con una **notificación de Windows** o una **mini barra** junto al reloj, con botones para ver los detalles, subir lo pendiente, reintentar o posponer. Se configura en **Ajustes > Notificaciones**. La versión **Light** solo muestra el aviso sencillo de la bandeja.
 
+En **Ajustes > Cuenta de git > Claves SSH** hay un asistente (versión completa) para crear una clave, copiar la pública, pegarla en GitHub, GitLab o Bitbucket y probar el acceso. No sobrescribe claves ni cambia archivos sin preguntar. Con frase de paso hace falta el agente SSH de Windows, que el mismo asistente activa.
+
 El **doble clic** sobre una fila abre su carpeta; en **Herramientas > Ajustes > Avanzado** puedes elegir otra acción.
 
 Haz clic con el **botón derecho** sobre la fila:

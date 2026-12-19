@@ -351,6 +351,21 @@ static class UiSnapshots
             Save(bar, Path.Combine(outDir, "38-mini-barra.png"));
         }
 
+        var keyDir = Path.Combine(data, "ssh-muestra");
+        Directory.CreateDirectory(keyDir);
+        File.WriteAllText(Path.Combine(keyDir, "id_ed25519"), "muestra");
+        File.WriteAllText(Path.Combine(keyDir, "id_ed25519.pub"), "ssh-ed25519 AAAAC3NzaMuestra ana@portatil");
+        using (var keys = new SshKeysForm(controller, new SshKeys(keyDir, keyDir)))
+        {
+            Show(keys);
+            Save(keys, Path.Combine(outDir, "39-claves-ssh.png"));
+        }
+        using (var newKey = new NewSshKeyDialog("id_github", "ana@portatil"))
+        {
+            Show(newKey);
+            Save(newKey, Path.Combine(outDir, "40-nueva-clave.png"));
+        }
+
         return ok1 && ok2 && ok3 ? 0 : 1;
     }
 

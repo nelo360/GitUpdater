@@ -21,7 +21,7 @@ conserva los ajustes. Para actualizar, ejecuta el instalador nuevo. Como no est�
 | `GitUpdater.exe` | ~47 MB | Lleva .NET dentro. Funciona en cualquier Windows de 64 bits sin instalar nada. |
 | `GitUpdater-Light.exe` | ~0,4 MB | Si el equipo no tiene .NET 10 (Desktop Runtime), te lo ofrece: lo descarga del enlace oficial de Microsoft, comprueba su firma digital y lo instala (Windows pide permiso de administrador). Después arranca la aplicación, que deja en `%LocalAppData%\GitUpdater\app`. |
 
-Hacen lo mismo salvo las notificaciones con botones, que solo están en `GitUpdater.exe` (y el instalador): la Light se queda
+Hacen lo mismo salvo las notificaciones con botones y el asistente de claves SSH, que solo están en `GitUpdater.exe` (y el instalador): la Light se queda
 en lo básico para seguir pesando poco. Ambas necesitan [git](https://git-scm.com); si no lo encuentran, **Ajustes > Avanzado**
 (o el aviso al pulsar *Actualizar*) ofrece descargar e instalar Git for Windows desde su página oficial de GitHub,
 verificando el SHA-256 publicado y la firma digital antes de ejecutarlo. Siempre se pregunta antes de descargar o instalar.

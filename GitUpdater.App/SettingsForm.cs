@@ -284,6 +284,20 @@ public sealed class SettingsForm : ThemedForm
         var protocol = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 10, 0, 0) };
         protocol.Controls.Add(new Label { Text = "Protocolo preferido:", AutoSize = true, Margin = new Padding(0, 6, 6, 0) });
         protocol.Controls.Add(_protocol);
+#if FULL
+        var keys = new Button { Text = "Claves SSH…", AutoSize = true, Padding = new Padding(8, 2, 8, 2) };
+        keys.Click += (_, _) =>
+        {
+            if (SshKeys.FindTools(_controller.Git?.Executable) is not { } tools)
+            {
+                MessageBox.Show(this, "No se encuentra ssh-keygen (viene con Git for Windows).", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using var dlg = new SshKeysForm(_controller, new SshKeys(SshKeys.DefaultDirectory, tools));
+            dlg.ShowDialog(this);
+        };
+        protocol.Controls.Add(keys);
+#endif
         flow.Controls.Add(protocol);
         flow.Controls.Add(Hint("Se usa al clonar desde GitUpdater. Los repositorios que ya tienes solo cambian con este botón:"));
         flow.Controls.Add(_convert);
