@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.2.2
 
 - En la ventana de un commit se puede pasar al anterior y al siguiente (Alt + ↑ / ↓) o elegir otro en un desplegable; desde una rama, por todo su historial.
 - Menú con el botón derecho en las listas de toda la aplicación: ramas, tags, commits, archivos, stash, registros, ajustes y explorador.
