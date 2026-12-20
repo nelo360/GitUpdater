@@ -476,7 +476,7 @@ static class ExtraScenarios
     }
 
     /// <summary>Servidor HTTP mínimo en el puerto local, para probar descargas y errores de acceso sin internet.</summary>
-    sealed class MiniHttp : IDisposable
+    internal sealed class MiniHttp : IDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private readonly CancellationTokenSource _cts = new();

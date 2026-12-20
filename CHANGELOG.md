@@ -1,5 +1,9 @@
 # Cambios
 
+## Sin publicar
+
+- «Ramas y tags» muestra el servidor, el proyecto y si es público o privado, y tiene una pestaña «Información» con los datos del repositorio.
+
 ## 0.2.1
 
 - En «Ramas y tags», cada rama sale una sola vez, con dónde está (en tu PC, en el servidor o en ambos), cuántos commits van por subir o bajar y el detalle de los dos lados.

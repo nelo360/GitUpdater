@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using GitUpdater.Core;
 
 namespace GitUpdater.App;
@@ -22,6 +23,16 @@ public sealed class RefsForm : ThemedForm
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
 
     private readonly TextBox _detail = new() { Dock = DockStyle.Bottom, Height = 170, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, BackColor = SystemColors.Window, Font = new Font("Consolas", 9.5f) };
+
+    private readonly Label _summary = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true, UseMnemonic = false };
+    private readonly Button _web = DialogKit.Btn("Abrir en la web");
+    private readonly Button _address = DialogKit.Btn("Copiar dirección");
+    private readonly TextBox _info = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, Font = new Font("Consolas", 9.5f) };
+    private RepoDetails? _details;
+    private readonly Dictionary<string, Visibility?> _visibility = new(); // por remoto; null mientras se pregunta
+
+    /// <summary>Termina cuando se sabe si los remotos son públicos o privados.</summary>
+    public Task Checking { get; private set; } = Task.CompletedTask;
 
     private readonly CancellationTokenSource _closing = new();
     private List<BranchRow> _rows = new();
@@ -59,12 +70,27 @@ public sealed class RefsForm : ThemedForm
         tagPage.Controls.Add(_tags);
         _tabs.TabPages.Add(branchPage);
         _tabs.TabPages.Add(tagPage);
+        var infoPage = new TabPage("Información") { BackColor = SystemColors.Window, Padding = new Padding(10, 8, 0, 0) };
+        infoPage.Controls.Add(_info);
+        _tabs.TabPages.Add(infoPage);
+
+        var header = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Padding = new Padding(8, 6, 8, 0) };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        header.Controls.Add(_summary, 0, 0);
+        header.Controls.Add(_web, 1, 0);
+        header.Controls.Add(_address, 2, 0);
+        _web.Enabled = _address.Enabled = false;
+        _web.Click += (_, _) => { if (_details?.Remotes.FirstOrDefault()?.Web is { } web) Process.Start(new ProcessStartInfo(web) { UseShellExecute = true }); };
+        _address.Click += (_, _) => { if (_details?.Remotes.FirstOrDefault() is { } main) { Clipboard.SetText(main.Url); _status.Text = "✓ Dirección copiada."; } };
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 8, 8, 4) };
         bar.Controls.AddRange(new Control[] { _new, _copy, _switch, _merge, _compare, _push, _delete, _cleanup, _fetch });
         Controls.Add(_tabs);
         Controls.Add(_status);
         Controls.Add(bar);
+        Controls.Add(header);
 
         _tabs.SelectedIndexChanged += (_, _) => UpdateButtons();
         _branches.SelectedIndexChanged += async (_, _) => { UpdateButtons(); await ShowDetailAsync(); };
@@ -111,6 +137,13 @@ public sealed class RefsForm : ThemedForm
 
     private void UpdateButtons()
     {
+        if (_tabs.SelectedIndex == 2)
+        {
+            _new.Text = "Nueva rama…";
+            foreach (var b in new[] { _new, _copy, _switch, _merge, _compare, _push, _delete, _cleanup }) b.Enabled = false;
+            _fetch.Enabled = !_busy;
+            return;
+        }
         var r = Selected;
         var row = SelectedRow;
         _new.Text = OnTags ? "Nuevo tag…" : "Nueva rama…";
@@ -149,6 +182,7 @@ public sealed class RefsForm : ThemedForm
             }
             if (IsDisposed) return;
             var when = await _refs.LastFetchAsync(_closing.Token);
+            await ReadInfoAsync(refresh: fetch);
             if (IsDisposed) return;
             var asked = when is not { } t ? "" : $" Servidor consultado {(t.Date == DateTime.Today ? $"a las {t:HH:mm}" : $"el {t:dd/MM/yyyy HH:mm}")}.";
             _status.Text = note.Length > 0 ? note : $"{_branches.Items.Count} ramas, {_tags.Items.Count} tags.{asked}";
@@ -175,6 +209,91 @@ public sealed class RefsForm : ThemedForm
         Fill(_tags, tags, t => t.Full, _ => false, t =>
             new[] { t.Name, _serverTags is null ? "?" : _serverTags.Contains(t.Name) ? "sí" : "no", t.Hash, Date(t), t.Subject });
         await ShowDetailAsync();
+    }
+
+    private async Task ReadInfoAsync(bool refresh)
+    {
+        var details = await RepoInfo.ReadAsync(_refs.Runner, _refs.Repo, _closing.Token);
+        if (IsDisposed) return;
+        _details = details;
+        _web.Enabled = details.Remotes.FirstOrDefault()?.Web is not null;
+        _address.Enabled = details.Remotes.Count > 0;
+        foreach (var remote in details.Remotes) _visibility.TryAdd(remote.Name, null);
+        ShowInfo();
+        // Sin esperar: preguntar al servidor puede tardar y no debe bloquear la ventana.
+        Checking = CheckVisibilityAsync(details, refresh);
+    }
+
+    private async Task CheckVisibilityAsync(RepoDetails details, bool refresh)
+    {
+        try
+        {
+            foreach (var remote in details.Remotes)
+            {
+                var found = await RepoInfo.VisibilityAsync(_refs.Runner, remote.Url, refresh, _closing.Token);
+                if (IsDisposed) return;
+                _visibility[remote.Name] = found;
+                ShowInfo();
+            }
+        }
+        catch (OperationCanceledException) { /* se cerró la ventana */ }
+        catch (Exception ex) { ActivityLog.Warning("información", ex.Message); }
+    }
+
+    private string VisibilityOf(RemoteInfo remote) => remote.Protocol == "carpeta local" ? "" : _visibility.GetValueOrDefault(remote.Name) switch
+    {
+        Visibility.Public => "🌐 Público",
+        Visibility.Private => "🔒 Privado",
+        Visibility.Unknown => "visibilidad sin determinar",
+        _ => "comprobando…",
+    };
+
+    private void ShowInfo()
+    {
+        if (_details is not { } d) return;
+
+        string Project(RemoteInfo r) => r.Web is { } web && Uri.TryCreate(web, UriKind.Absolute, out var uri) ? uri.AbsolutePath.Trim('/') : r.Url;
+        static string Join(params string[] parts) => string.Join("  ·  ", parts.Where(p => p.Length > 0));
+        _summary.Text = d.Remotes.Count == 0 ? "Sin remoto: este repositorio solo está en tu PC."
+            : Join(d.Remotes[0].Server, Project(d.Remotes[0]), VisibilityOf(d.Remotes[0]), d.Remotes[0].Protocol == "carpeta local" ? "" : d.Remotes[0].Protocol) +
+              string.Concat(d.Remotes.Skip(1).Select(r => $"      también en {Join(r.Server, VisibilityOf(r))}"));
+
+        var lines = new List<string>();
+        void Add(string label, string value) => lines.Add($"{label,-22}{value}");
+        Add("Carpeta", _refs.Repo);
+        foreach (var r in d.Remotes)
+        {
+            lines.Add("");
+            lines.Add($"Remoto '{r.Name}'" + (r.Primary && d.Remotes.Count > 1 ? " (se baja de él)" : ""));
+            Add("  Servidor", r.Server);
+            Add("  Dirección", r.Url);
+            Add("  Protocolo", r.Protocol);
+            if (r.Web is not null) Add("  Página web", r.Web);
+            if (VisibilityOf(r) is { Length: > 0 } seen) Add("  Visibilidad", seen);
+        }
+        lines.Add("");
+        if (d.DefaultBranch.Length > 0) Add("Rama principal", d.DefaultBranch);
+        Add("Commits", d.Commits.ToString("N0"));
+        if (d.First is { } first && d.Last is { } last)
+        {
+            Add("Primer commit", first.LocalDateTime.ToString("dd/MM/yyyy"));
+            Add("Último commit", last.LocalDateTime.ToString("dd/MM/yyyy HH:mm"));
+        }
+        Add("Historial en disco", d.SizeBytes >= 1024 * 1024 ? $"{d.SizeBytes / 1048576.0:N1} MB" : $"{d.SizeBytes / 1024:N0} KB");
+        Add("Git LFS", d.Lfs ? "sí" : "no");
+        Add("Submódulos", d.Submodules == 0 ? "ninguno" : d.Submodules.ToString());
+        Add("Firmas los commits", d.UserEmail.Length == 0 ? "sin configurar" : $"{d.UserName} <{d.UserEmail}>" + (d.OwnIdentity ? " (solo en este repositorio)" : " (configuración general)"));
+        if (d.Authors.Count > 0)
+        {
+            lines.Add("");
+            lines.Add($"Autores ({d.Authors.Count}), por número de commits:");
+            lines.AddRange(d.Authors.Take(20).Select(a => a.Split('\t', 2)).Where(a => a.Length == 2).Select(a => $"  {a[0],6}  {a[1]}"));
+            if (d.Authors.Count > 20) lines.Add($"  … y {d.Authors.Count - 20} más");
+        }
+        lines.Add("");
+        lines.Add("La visibilidad se averigua preguntando al servidor sin tus credenciales, y se recuerda una semana.");
+        _info.Text = string.Join(Environment.NewLine, lines);
+        _info.Select(0, 0); // si no, al entrar en la pestaña sale todo seleccionado
     }
 
     private static Color StateColor(BranchRow row)

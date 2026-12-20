@@ -88,6 +88,8 @@ Si **dejas el ratón encima** de la fila, se ve un resumen que desaparece al sal
 
 **Ramas.** En «Ramas y tags» cada rama sale una sola vez: **Dónde** dice si está en tu PC, en el servidor o en ambos, y **Estado** cuántos commits van por subir (↑) o por bajar (↓), según la última consulta al servidor. El panel de abajo enseña los dos lados y esos commits. **Cambiar a esta rama** también trae las que solo están en el servidor. **Fusionar** y **Comparar** usan la de tu PC, salvo que la del servidor vaya por delante. Al **Borrar** una rama que está en los dos sitios se elige dónde; por defecto, solo en tu PC.
 
+**Información del repositorio.** Arriba de esa ventana se ve el servidor, el proyecto, si es público o privado y el protocolo, con botones para abrirlo en la web y copiar la dirección. La pestaña **Información** reúne los remotos, commits, autores, tamaño del historial, LFS, submódulos y con qué nombre firmas. Para saber si es público, la aplicación pregunta al servidor **sin tus credenciales** (la respuesta se guarda una semana; **Consultar el servidor** vuelve a preguntar).
+
 En **Ramas y tags**, abrir un tag enseña su mensaje, si está subido y los commits desde el tag anterior. En la ventana de un commit, los nombres de sus tags también se pueden pulsar.
 
 ## Botones y menús

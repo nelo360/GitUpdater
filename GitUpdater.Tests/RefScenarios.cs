@@ -50,6 +50,46 @@ static partial class Tests
         Check("sabe cuándo se consultó el servidor", await m.LastFetchAsync() is null && (await m.FetchAsync()).Ok && await m.LastFetchAsync() is not null);
     }
 
+    static async Task RepoInfoScenarios(GitRunner git)
+    {
+        var repo = Path.Combine(_base, "info");
+        G(_base, "init", "-q", "-b", "main", repo);
+        Commit(repo, "a.txt", "a\n", "uno");
+        Commit(repo, "b.txt", "b\n", "dos");
+        Commit(repo, ".gitattributes", "*.bin filter=lfs\n", "lfs");
+        G(repo, "remote", "add", "origin", "https://ana:secreto@gitlab.com/ana/info.git");
+        G(repo, "remote", "add", "github", "git@github.com:ana/info.git");
+        G(repo, "gc", "-q"); // en Windows git cuenta como 0 los objetos sueltos muy pequeños
+        var d = await RepoInfo.ReadAsync(git, repo);
+        Check("información: remotos sin la contraseña", d.Remotes.Count == 2 && d.Remotes[0] is { Name: "origin", Server: "GitLab", Protocol: "HTTPS", Primary: true }
+            && d.Remotes[0].Url == "https://gitlab.com/ana/info.git" && d.Remotes[0].Web == "https://gitlab.com/ana/info"
+            && d.Remotes[1] is { Server: "GitHub", Protocol: "SSH" }, string.Join(" | ", d.Remotes));
+        Check("información: commits, autores, fechas y LFS", d.Commits == 3 && d.Authors.Count == 1 && d.Authors[0].StartsWith("3\t")
+            && d.First <= d.Last && d.First is not null && d.SizeBytes > 0 && d.Lfs && d.Submodules == 0, d.ToString());
+
+        var requests = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var refs = System.Text.Encoding.ASCII.GetBytes("1111111111111111111111111111111111111111\trefs/heads/main\n");
+        using var server = new ExtraScenarios.MiniHttp(request =>
+        {
+            requests.Add(request);
+            if (request.StartsWith("GET /publico.git/info/refs")) return (200, "Content-Type: text/plain\r\n", refs);
+            if (request.StartsWith("GET /publico.git/HEAD")) return (200, "", System.Text.Encoding.ASCII.GetBytes("ref: refs/heads/main\n"));
+            if (request.StartsWith("GET /privado.git/")) return (401, "WWW-Authenticate: Basic realm=\"prueba\"\r\n", Array.Empty<byte>());
+            return (404, "", Array.Empty<byte>());
+        });
+        var url = $"http://127.0.0.1:{server.Port}/";
+        var open = await RepoInfo.VisibilityAsync(git, url + "publico.git");
+        var closed = await RepoInfo.VisibilityAsync(git, $"http://ana:secreto@127.0.0.1:{server.Port}/privado.git");
+        Check("si el servidor responde sin contraseña, es público", open == Visibility.Public, open.ToString());
+        Check("si pide iniciar sesión, privado", closed == Visibility.Private, closed.ToString());
+        Check("y nunca se le manda ninguna credencial", requests.All(r => !r.Contains("Authorization:")));
+        Check("si no responde eso, no se adivina", await RepoInfo.VisibilityAsync(git, url + "nada.git") == Visibility.Unknown
+            && await RepoInfo.VisibilityAsync(git, repo) == Visibility.Unknown);
+        var asked = requests.Count;
+        Check("la respuesta se recuerda", await RepoInfo.VisibilityAsync(git, url + "publico.git") == Visibility.Public && requests.Count == asked);
+        Check("salvo que se pida otra vez", await RepoInfo.VisibilityAsync(git, url + "publico.git", refresh: true) == Visibility.Public && requests.Count > asked);
+    }
+
     static async Task RefScenarios(GitRunner git)
     {
         Console.WriteLine("\nRamas y tags");
@@ -72,6 +112,7 @@ static partial class Tests
         Check("clonar una rama remota la deja enlazada", back.Ok && (await m.BranchesAsync()).Any(b => b.Full == "uno" && b.Upstream == "origin/uno"), back.Message);
         Check("la lista distingue locales y remotas", (await m.BranchesAsync()).Any(b => b.Remote == "origin" && b.Name == "uno"));
         await BranchRowScenarios(git);
+        await RepoInfoScenarios(git);
         Check("borra la rama del servidor", (await m.DeleteRemoteBranchAsync("origin", "uno")).Ok && !Server("refs/heads/uno"));
 
         await m.CreateBranchAsync("tres", "main", true);

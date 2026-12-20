@@ -273,6 +273,10 @@ static class UiSnapshots
             Find<ListView>(rows)!.Items.Cast<ListViewItem>().First(x => x.Text.StartsWith("●")).Selected = true;
             for (var i = 0; i < 100; i++) Pump();
             Save(rows, Path.Combine(outDir, "22b-ramas-filas.png"));
+            for (var i = 0; i < 200 && !rows.Checking.IsCompleted; i++) Pump();
+            Find<TabControl>(rows)!.SelectedIndex = 2;
+            for (var i = 0; i < 10; i++) Pump();
+            Save(rows, Path.Combine(outDir, "22d-informacion.png"));
         }
         using (var del = new DeleteBranchDialog("feature/pagos", true, new[] { new BranchRemote(new GitRef("feature/pagos", "origin", "abc1234", "", false, DateTime.Now, "x"), 0, 2) }))
         { Show(del); Save(del, Path.Combine(outDir, "22c-borrar-rama.png")); }
