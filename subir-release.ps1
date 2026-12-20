@@ -1,6 +1,7 @@
 ﻿# Publica en GitLab y en GitHub (Releases) lo que generó publicar.ps1. La app se actualiza sola desde GitLab;
 # GitHub es el escaparate para descargar.
-# Orden:  .\publicar.ps1  →  commit  →  git push (a los dos)  →  .\subir-release.ps1
+# Orden:  .\publicar.ps1  →  .\subir-release.ps1
+# Hace él el commit del cambio de versión y el push a los dos. Lo demás tiene que estar ya en un commit.
 # Los servidores se toman de los remotos de git que apunten a gitlab.com y a github.com.
 # Tokens: variables GITLAB_TOKEN y GITHUB_TOKEN, o se piden al ejecutar y, si quieres, se guardan cifrados para tu
 # usuario de Windows en %APPDATA%\GitUpdater-publicar (fuera del proyecto). Uno rechazado se borra solo.
@@ -46,18 +47,12 @@ if (-not $archivos[0].VersionInfo.FileVersion.StartsWith($version)) {
     throw "dist\GitUpdater.exe es la versión $($archivos[0].VersionInfo.FileVersion) y el proyecto dice $version. Vuelve a ejecutar .\publicar.ps1"
 }
 
-# La versión se etiqueta sobre el commit actual: tiene que estar guardado y subido.
-$commit = (git rev-parse HEAD).Trim()
-$pendiente = @(git status --porcelain)
-$subido = @(git branch -r --contains $commit)
-$aviso = if ($pendiente.Count) { "Hay cambios sin commit (haz commit y git push):`n" + ($pendiente -join "`n") } elseif (-not $subido.Count) { 'El último commit no está subido (git push).' } else { '' }
-if ($aviso) { if ($Simular) { Write-Warning $aviso } else { throw $aviso } }
-
 $destinos = [ordered]@{}
+$remotos = @{}
 foreach ($remoto in @(git remote)) {
     $url = (git remote get-url $remoto).Trim()
     if ($url -match '(?<servidor>gitlab|github)\.com[:/](?<p>.+?)(\.git)?/?$') {
-        if (-not $destinos.Contains($Matches.servidor)) { $destinos[$Matches.servidor] = $Matches.p }
+        if (-not $destinos.Contains($Matches.servidor)) { $destinos[$Matches.servidor] = $Matches.p; $remotos[$Matches.servidor] = $remoto }
     }
 }
 if ($Solo) {
@@ -65,6 +60,35 @@ if ($Solo) {
     $destinos = @{ $Solo = $destinos[$Solo] }
 }
 if (-not $destinos.Count) { throw 'Ningún remoto de git apunta a gitlab.com ni a github.com.' }
+
+# La versión se etiqueta sobre el commit actual, que tiene que estar en el servidor. publicar.ps1 deja sin guardar
+# solo el cambio de versión; cualquier otra cosa pendiente puede no estar en los ejecutables, así que se para.
+$deVersion = 'CHANGELOG.md', 'GitUpdater.App/GitUpdater.App.csproj', 'instalador/GitUpdater.iss'
+$pendiente = @(git status --porcelain | ForEach-Object { $_.Substring(3) })
+$otros = @($pendiente | Where-Object { $deVersion -notcontains $_ })
+if ($otros.Count) {
+    $aviso = "Hay cambios sin commit que no son de la versión. Guárdalos o quítalos y vuelve a ejecutar .\publicar.ps1:`n" + ($otros -join "`n")
+    if ($Simular) { Write-Warning $aviso } else { throw $aviso }
+}
+$rama = git symbolic-ref --short -q HEAD
+if (-not $rama) { throw 'No estás en ninguna rama: cambia a la que quieras publicar.' }
+if ($Simular) {
+    if ($pendiente.Count) { Write-Host "Se haría el commit «Versión $version» con: $($pendiente -join ', ')" }
+    foreach ($servidor in $destinos.Keys) { Write-Host "Se haría: git push $($remotos[$servidor]) $rama" }
+}
+else {
+    if ($pendiente.Count) {
+        git commit -q -m "Versión $version" -- $pendiente
+        if ($LASTEXITCODE -ne 0) { throw 'No se pudo hacer el commit de la versión.' }
+        Write-Host "Commit «Versión $version» hecho."
+    }
+    foreach ($servidor in $destinos.Keys) {
+        Write-Host "Subiendo $rama a $($remotos[$servidor])…"
+        git push $remotos[$servidor] $rama
+        if ($LASTEXITCODE -ne 0) { throw "No se pudo subir a $($remotos[$servidor]). Arréglalo y vuelve a ejecutar .\subir-release.ps1" }
+    }
+}
+$commit = (git rev-parse HEAD).Trim()
 
 $notas = ([regex]::Match([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'CHANGELOG.md')),
         "(?ms)^## $([regex]::Escape($version))\s*?\r?\n(.*?)(?=^## |\z)")).Groups[1].Value.Trim()

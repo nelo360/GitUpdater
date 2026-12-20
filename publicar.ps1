@@ -48,7 +48,7 @@ elseif ($Version -notmatch '^\d+\.\d+\.\d+$') { throw "Versión no válida: $Ver
 if ($Version -ne $actual) {
     Edit-Text $proyecto '<Version>[^<]+</Version>' "<Version>$Version</Version>"
     Edit-Text 'instalador\GitUpdater.iss' ([regex]::Escape($actual)) $Version
-    Write-Host "Versión cambiada de $actual a $Version (falta hacer el commit)."
+    Write-Host "Versión cambiada de $actual a $Version (subir-release.ps1 hará el commit)."
 }
 # Las notas pendientes pasan a la versión que se publica (van dentro del programa, así que antes de compilar).
 Edit-Text 'CHANGELOG.md' '(?m)^## Sin publicar(?=\r?$)' "## $Version"

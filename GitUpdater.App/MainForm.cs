@@ -567,7 +567,7 @@ public sealed class MainForm : ThemedForm
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.ListLabel, Shell.Name(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
+            r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? "", // añadida al final; en pantalla va junto a «Último pull»

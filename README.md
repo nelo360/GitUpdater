@@ -108,9 +108,8 @@ Add your changes to `CHANGELOG.md` under `## Sin publicar`.
 
 The built-in updater reads **GitLab** releases, so that project must stay public. GitHub releases are for downloads.
 
-1. `.\publicar.ps1`, then commit.
-2. Push to both: `git push origin main` and `git push github main`.
-3. `.\subir-release.ps1` publishes to both (`-Simular` for a dry run, `-Solo github` for one). It asks for a GitLab
+1. Commit your work, then `.\publicar.ps1`.
+2. `.\subir-release.ps1` commits the version change, pushes to both and publishes to both (`-Simular` for a dry run, `-Solo github` for one). It asks for a GitLab
    token with `api` scope and a GitHub token with `Contents: Read and write`.
 
 ## License

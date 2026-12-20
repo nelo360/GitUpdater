@@ -1,12 +1,14 @@
 # Cambios
 
-## 0.1.15
+## 0.2.0
 
 - La ventana de subir y las demás listas y títulos muestran el nombre del repositorio en lugar de la ruta.
 - En la comparación se pueden pasar bloques de un lado a otro y guardar el archivo modificado; en el explorador, recuperar bloques del último commit.
 - Explorador de cada repositorio, con editor propio, comparación con el último commit, cambios, commit (también por bloques), subida y búsqueda. Solo en la versión completa.
-
 - Columna «Repositorio» con el nombre de cada uno. La ruta se puede ocultar en Ver > Mostrar ruta.
+
+## 0.1.15
+
 - Repositorios con varios remotos: se ven en la lista y en el panel de abajo, se pueden añadir y quitar, y «Subir» permite subir a todos a la vez.
 - Al subir o enlazar un repositorio remoto se abre el inicio de sesión si faltan las credenciales (HTTPS), y «Iniciar sesión / probar acceso» comprueba también que puedas subir.
 - Comparar archivos y carpetas (Herramientas) y vista «Lado a lado» en los diffs. Solo en la versión completa.

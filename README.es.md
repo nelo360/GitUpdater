@@ -110,9 +110,8 @@ Los cambios se apuntan en `CHANGELOG.md` bajo `## Sin publicar`.
 El actualizador interno lee las Releases de **GitLab**, así que ese proyecto tiene que seguir siendo público. Las de
 GitHub son para descargar.
 
-1. `.\publicar.ps1` y commit.
-2. Push a los dos: `git push origin main` y `git push github main`.
-3. `.\subir-release.ps1` publica en los dos (`-Simular` solo comprueba, `-Solo github` publica en uno). Pide un token
+1. Haz commit de tu trabajo y ejecuta `.\publicar.ps1`.
+2. `.\subir-release.ps1` hace el commit del cambio de versión, sube a los dos y publica en los dos (`-Simular` solo comprueba, `-Solo github` publica en uno). Pide un token
    de GitLab con permiso `api` y uno de GitHub con `Contents: Read and write`.
 
 ## Licencia
