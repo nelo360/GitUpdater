@@ -121,6 +121,7 @@ static partial class Tests
             await CommitScenarios(git);
             await FileCompareScenarios(git);
             await MultiRemoteScenarios(git);
+            await WorkspaceScenarios(git);
         }
         finally
         {

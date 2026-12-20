@@ -27,7 +27,7 @@ public sealed class WorkingTree
 
     public async Task<List<FileChange>> ChangesAsync(CancellationToken ct = default)
     {
-        var res = await Git(ct, "status", "--porcelain=v1", "-z", "--untracked-files=all");
+        var res = await Git(ct, "--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all");
         var parts = res.Stdout.TrimEnd('\r', '\n').Split('\0', StringSplitOptions.RemoveEmptyEntries);
         var list = new List<FileChange>();
         for (var i = 0; i < parts.Length; i++)

@@ -91,7 +91,8 @@ public sealed class GitRunner
     /// </param>
     /// <param name="stdin">Texto que se envía a la entrada de git (lo usa «git credential»).</param>
     public async Task<GitResult> RunAsync(string repo, IEnumerable<string> args, CancellationToken ct = default,
-        TimeSpan? timeout = null, bool interactive = false, string? stdin = null, bool silent = false)
+        TimeSpan? timeout = null, bool interactive = false, string? stdin = null, bool silent = false,
+        IReadOnlyDictionary<string, string>? env = null)
     {
         var psi = new ProcessStartInfo(Executable)
         {
@@ -111,6 +112,7 @@ public sealed class GitRunner
         foreach (var a in args) psi.ArgumentList.Add(a);
 
         psi.Environment["LC_ALL"] = "C"; // mensajes de git en inglés para poder interpretarlos
+        foreach (var (key, value) in env ?? new Dictionary<string, string>()) psi.Environment[key] = value;
         if (!interactive)
         {
             psi.Environment["GIT_TERMINAL_PROMPT"] = "0";

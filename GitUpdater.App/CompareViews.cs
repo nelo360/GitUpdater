@@ -185,8 +185,9 @@ public sealed class CompareOpenDialog : ThemedForm
     public string RightPath => _right.Text.Trim().Trim('"');
     public bool Folders => Directory.Exists(LeftPath);
 
-    public CompareOpenDialog()
+    public CompareOpenDialog(string? left = null)
     {
+        _left.Text = left ?? "";
         DialogKit.Setup(this, "Comparar archivos o carpetas", new Size(740, 140));
         var table = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(12, 10, 12, 0) };
         foreach (var (label, box) in new[] { ("Izquierda:", _left), ("Derecha:", _right) })

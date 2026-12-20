@@ -2,6 +2,8 @@
 
 ## 0.1.15
 
+- Explorador de cada repositorio, con editor propio, comparación con el último commit, cambios, commit (también por bloques), subida y búsqueda. Solo en la versión completa.
+
 - Columna «Repositorio» con el nombre de cada uno. La ruta se puede ocultar en Ver > Mostrar ruta.
 - Repositorios con varios remotos: se ven en la lista y en el panel de abajo, se pueden añadir y quitar, y «Subir» permite subir a todos a la vez.
 - Al subir o enlazar un repositorio remoto se abre el inicio de sesión si faltan las credenciales (HTTPS), y «Iniciar sesión / probar acceso» comprueba también que puedas subir.

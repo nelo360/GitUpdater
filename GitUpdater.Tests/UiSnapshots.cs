@@ -368,6 +368,90 @@ static class UiSnapshots
         var pushable = results.Where(r => r.CanPush).ToList();
         using (var push = new PushDialog(pushable.Select(r => new PushItem(r, Enumerable.Range(1, r.Ahead).Select(n => $"abc{n}de{n} Cambio número {n} (Nelo)").ToList())).ToList()))
         { Show(push); Save(push, Path.Combine(outDir, "4-subir.png")); }
+        // Explorador: árbol con cambios, editor, comparación y commit
+        {
+            var work = Path.Combine(data, "explorar-muestra");
+            Directory.CreateDirectory(Path.Combine(work, "src"));
+            var git = GitRunner.Create(null)!;
+            void W(params string[] a)
+            {
+                var r = Task.Run(() => git.RunAsync(work, a)).GetAwaiter().GetResult();
+                if (!r.Ok) Console.WriteLine($"ERROR git {string.Join(' ', a)}: {r.Combined}");
+            }
+            var code = string.Join("\r\n", "using System;", "", "// Saluda al usuario", "class Programa", "{", "    static void Main()", "    {", "        var nombre = \"mundo\";", "        Console.WriteLine($\"Hola, {nombre}\");", "    }", "}", "");
+            File.WriteAllText(Path.Combine(work, "src", "Programa.cs"), code);
+            File.WriteAllText(Path.Combine(work, "README.md"), "# Ejemplo\n");
+            W("init", "-q", "-b", "main"); W("config", "user.name", "Ana"); W("config", "user.email", "ana@example.invalid");
+            W("add", "-A"); W("commit", "-q", "-m", "base");
+            File.WriteAllText(Path.Combine(work, "src", "Programa.cs"), code.Replace("\"mundo\"", "\"GitUpdater\""));
+            File.WriteAllText(Path.Combine(work, "notas.txt"), "pendiente\n");
+            // Sin bucle de mensajes propio, lo que sigue a cada «await» tiene que volver a este hilo.
+            WindowsFormsSynchronizationContext.AutoInstall = false;
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            using var explorer = new WorkspaceForm(git, work);
+            Show(explorer);
+            void Wait(Task t) { while (!t.IsCompleted) { Application.DoEvents(); Thread.Sleep(10); } t.GetAwaiter().GetResult(); }
+            Wait(explorer.Loading);
+            explorer.OpenFile("src/Programa.cs");
+            Pump();
+            Save(explorer, Path.Combine(outDir, "49-explorador.png"));
+            explorer.ShowTab(1);
+            Wait(explorer.CompareCurrentAsync());
+            Pump();
+            Save(explorer, Path.Combine(outDir, "50-explorador-cambios.png"));
+            explorer.ShowTab(2);
+            Wait(explorer.SearchAsync("nombre"));
+            Pump();
+            Save(explorer, Path.Combine(outDir, "51-explorador-buscar.png"));
+
+            // El flujo entero desde la ventana: escribir, guardar, elegir un bloque y hacer commit.
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            object? Call(string name, params object?[] args) => typeof(WorkspaceForm).GetMethod(name, hidden)!.Invoke(explorer, args);
+            T Field<T>(string name) => (T)typeof(WorkspaceForm).GetField(name, hidden)!.GetValue(explorer)!;
+            string Log(params string[] a) => Task.Run(() => git.RunAsync(work, a)).GetAwaiter().GetResult().Stdout.Trim();
+
+            var page = explorer.OpenFile("src/Programa.cs")!;
+            page.ShowCompare(false);
+            var path = Path.Combine(work, "src", "Programa.cs");
+            var before = File.ReadAllText(path);
+            page.Editor.InsertText(0, "// cabecera\r\n");
+            var dirty = page.Modified && page.Text.Contains('●');
+            Call("Save", page);
+            var saved = !page.Modified && File.ReadAllBytes(path).SequenceEqual(System.Text.Encoding.UTF8.GetBytes("// cabecera\r\n" + before));
+            Console.WriteLine($"Explorador -> se marca sin guardar: {dirty}; guarda sin tocar lo demás: {saved}");
+
+            var workspace = new GitUpdater.Core.Workspace(git, work);
+            // Dos bloques separados, para elegir solo uno.
+            File.WriteAllText(Path.Combine(work, "lista.txt"), string.Concat(Enumerable.Range(1, 40).Select(i => $"linea {i}\n")));
+            W("add", "lista.txt"); W("commit", "-q", "-m", "lista");
+            File.WriteAllText(Path.Combine(work, "lista.txt"), string.Concat(Enumerable.Range(1, 40).Select(i => i is 3 or 35 ? $"linea {i} cambiada\n" : $"linea {i}\n")));
+            Wait((Task)Call("RefreshAsync")!);
+            var change = Field<List<GitUpdater.Core.FileChange>>("_files").Single(f => f.Path == "lista.txt");
+            var patch = Task.Run(() => workspace.PatchAsync(change)).GetAwaiter().GetResult()!;
+            using (var blocks = new HunkDialog(patch, new HashSet<int> { 0 }))
+            {
+                Show(blocks);
+                Pump();
+                Save(blocks, Path.Combine(outDir, "52-bloques.png"));
+            }
+            Field<Dictionary<string, (GitUpdater.Core.FilePatch, HashSet<int>)>>("_partial")["lista.txt"] = (patch, new HashSet<int> { 0 });
+            Field<TextBox>("_message").Text = "Desde el explorador";
+            Wait((Task)Call("CommitAsync", false)!);
+            var committed = Log("show", "HEAD:lista.txt");
+            var oneBlock = committed.Contains("linea 3 cambiada") && !committed.Contains("linea 35 cambiada");
+            var whole = Log("show", "HEAD:src/Programa.cs").Contains("cabecera") && Log("log", "-1", "--format=%s") == "Desde el explorador";
+            var left = Log("status", "--porcelain");
+            Console.WriteLine($"Explorador -> commit con archivos enteros: {whole}; solo el bloque elegido: {oneBlock}; queda pendiente el otro: {left == "M lista.txt"}; mensaje vaciado: {Field<TextBox>("_message").Text.Length == 0}");
+
+            // Otro programa cambia un archivo abierto y sin modificar: se recarga solo.
+            File.AppendAllText(path, "// añadido fuera\r\n");
+            Wait((Task)Call("CheckDiskAsync")!);
+            Console.WriteLine($"Explorador -> recarga lo cambiado fuera: {page.Editor.Text.Contains("añadido fuera") && !page.Modified}");
+
+            SynchronizationContext.SetSynchronizationContext(null);
+            WindowsFormsSynchronizationContext.AutoInstall = true;
+        }
+
         var two = new RepoResult
         {
             Path = results[3].Path, Branch = "main", Ahead = 1, Status = RepoStatus.UpToDate,

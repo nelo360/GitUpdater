@@ -25,6 +25,12 @@
     <TargetFramework>net10.0-windows</TargetFramework>
   </PropertyGroup>
 
+  <!-- El editor del explorador (solo versión completa). Sus librerías nativas van dentro del programa: ver CodeEditor. -->
+  <ItemGroup Condition="'$(Light)' != 'true'">
+    <PackageReference Include="Scintilla5.NET" Version="7.1.1" GeneratePathProperty="true" ExcludeAssets="native;build;buildTransitive" />
+    <EmbeddedResource Include="$(PkgScintilla5_NET)\runtimes\win-x64\native\*.dll" LogicalName="editor.%(Filename).dll" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="AYUDA.md" LogicalName="AYUDA.md" />
     <EmbeddedResource Include="..\CHANGELOG.md" LogicalName="CHANGELOG.md" />

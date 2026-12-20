@@ -12,6 +12,7 @@ subir y te deja subirlos, con un resumen de todo lo que ha pasado.
   nunca fuerza un push.
 - **El estado de un vistazo:** filas con color, commits por subir y por bajar, cambios sin guardar, último pull y push.
 - **Git del día a día:** commit, historial, ramas y tags, stash, clonar, crear repositorios y cambiar el remoto.
+- **Explorador y editor** de cada repositorio: editar archivos, revisar los cambios, hacer commit (archivos enteros o por bloques), subir y buscar, sin salir de la aplicación (versión completa).
 - **Comparar** archivos y carpetas lado a lado, y ver cualquier diff en dos columnas (versión completa).
 - **Sin molestar:** icono en la bandeja, inicio con Windows, notificaciones y aviso al apagar si quedan commits sin subir.
 - **Temas:** claro, oscuro, consola, Nord, Solarized claro, medianoche o automático según Windows.
@@ -26,7 +27,7 @@ Los archivos están en [Releases](https://github.com/nelo360/GitUpdater/releases
 | `GitUpdater.exe` | ~47 MB | Portátil. Lleva .NET dentro y funciona en Windows de 64 bits sin instalar nada. |
 | `GitUpdater-Light.exe` | ~0,4 MB | Lanzador pequeño. Si falta el .NET 10 Desktop Runtime, ofrece descargarlo de Microsoft, comprueba su firma e instalarlo. |
 
-La versión **Light** no tiene comparador, notificaciones con botones, asistente de claves SSH ni actualizador interno.
+La versión **Light** no tiene explorador ni editor, comparador, notificaciones con botones, asistente de claves SSH ni actualizador interno.
 
 Los ejecutables no están firmados, así que SmartScreen puede avisar.
 
@@ -116,3 +117,5 @@ GitHub son para descargar.
 ## Licencia
 
 [MIT](LICENSE) © 2026 nelo360
+
+El editor de la versión completa usa [Scintilla5.NET](https://github.com/desjarlais/Scintilla.NET) (MIT), con Scintilla y Lexilla de Neil Hodgson.

@@ -13,6 +13,7 @@ pushed, and lets you push them, with a summary of everything that happened.
 - **Safe by design:** it only fast-forwards. It never merges, rebases or stashes on its own, and never force-pushes.
 - **Status at a glance:** colour-coded rows, commits to push and to pull, uncommitted changes, last pull and push.
 - **Everyday git:** commit, history, branches and tags, stash, clone, create repositories, change the remote.
+- **Explorer and editor** for each repository: edit files, review changes, commit (whole files or single hunks), push and search, without leaving the app (full version).
 - **Compare** files and folders side by side, and view any diff in two columns (full version).
 - **Stays out of the way:** tray icon, start with Windows, notifications, warning before shutting down with unpushed commits.
 - **Themes:** light, dark, console, Nord, Solarized light, midnight, or follow Windows.
@@ -27,7 +28,7 @@ Get the files from [Releases](https://github.com/nelo360/GitUpdater/releases).
 | `GitUpdater.exe` | ~47 MB | Portable. Bundles .NET, runs on 64-bit Windows with nothing else to install. |
 | `GitUpdater-Light.exe` | ~0.4 MB | Small launcher. If .NET 10 Desktop Runtime is missing, it offers to download it from Microsoft, verifies its signature and installs it. |
 
-The **Light** version has no comparator, actionable notifications, SSH key wizard or built-in updater.
+The **Light** version has no explorer or editor, comparator, actionable notifications, SSH key wizard or built-in updater.
 
 The executables are not code-signed, so Windows SmartScreen may warn you.
 
@@ -114,3 +115,5 @@ The built-in updater reads **GitLab** releases, so that project must stay public
 ## License
 
 [MIT](LICENSE) © 2026 nelo360
+
+The built-in editor of the full version uses [Scintilla5.NET](https://github.com/desjarlais/Scintilla.NET) (MIT), with Scintilla and Lexilla by Neil Hodgson.

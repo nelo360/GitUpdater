@@ -259,6 +259,11 @@ public sealed class MainForm : ThemedForm
     {
         T Single<T>(T item) where T : ToolStripItem { _singleOnly.Add(item); return item; }
 
+        var explore = Single(new ToolStripMenuItem("Abrir en el explorador (editar y commit)"));
+        explore.Click += (_, _) => WithSelected(r => OpenWorkspace(r.Path));
+#if !FULL
+        explore.Visible = false;
+#endif
         var open = Single(new ToolStripMenuItem("Abrir carpeta"));
         open.Click += (_, _) => WithSelected(r => Shell.OpenFolder(r.Path));
         var term = Single(new ToolStripMenuItem("Abrir terminal aquí"));
@@ -316,7 +321,7 @@ public sealed class MainForm : ThemedForm
         // De lo más usado a lo menos: actuar sobre el repositorio, consultar y, al final, abrir, copiar y lo delicado.
         _menu.Items.AddRange(new ToolStripItem[]
         {
-            quickEnd, check, update, _miPush, _miCommit, resolve, new ToolStripSeparator(), browse, refs, stash, new ToolStripSeparator(),
+            quickEnd, check, update, _miPush, _miCommit, explore, resolve, new ToolStripSeparator(), browse, refs, stash, new ToolStripSeparator(),
             openMenu, copyMenu, new ToolStripSeparator(), more,
         });
         void Refresh(List<RepoResult> rows)
@@ -862,6 +867,14 @@ public sealed class MainForm : ThemedForm
         dlg.ShowDialog(this);
     }
 #endif
+
+    private void OpenWorkspace(string path)
+    {
+#if FULL
+        try { WorkspaceForm.Show(_c, path); }
+        catch (Exception ex) { MessageBox.Show(this, "No se pudo abrir el explorador:\n" + ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+#endif
+    }
 
 #if FULL
     private void OpenCompare()

@@ -65,6 +65,16 @@ Solo en la versión completa. **Herramientas > Comparar archivos o carpetas…**
 
 En las ventanas de commit, cambios sin guardar y stash, la casilla **Lado a lado** muestra el mismo diff en dos columnas.
 
+## Explorador
+
+Solo en la versión completa. Botón derecho sobre un repositorio > **Abrir en el explorador (editar y commit)**. Tiene el árbol de archivos a la izquierda (con **N** nuevo, **M** modificado, **D** borrado, **!** conflicto) y el editor a la derecha.
+
+- **Editar:** **Ctrl+S** guarda respetando la codificación y los finales de línea del archivo. **Ctrl+F** busca y reemplaza, **Ctrl+W** cierra el archivo. Los binarios y los archivos de más de 10 MB no se pueden editar. Si otro programa cambia un archivo abierto, se recarga (preguntando si tenías cambios).
+- **Comparar:** **Ctrl+D** pone el archivo junto a como estaba en el último commit (antes lo guarda). **Comparar otros…** compara dos archivos o carpetas cualesquiera.
+- **Archivos:** con el botón derecho en el árbol se crean, renombran o mueven a la papelera.
+- **Cambios:** marca lo que entra, escribe el mensaje y pulsa **Commit** o **Commit y subir**. Doble clic en un cambio lo compara. **Bloques…** permite incluir solo una parte de un archivo. **Descartar…** quita los cambios y los deja guardados en el stash.
+- **Buscar** (**Ctrl+Mayús+F**): busca un texto en todos los archivos del repositorio; doble clic abre la línea.
+
 ## Ver un commit
 
 En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo.
