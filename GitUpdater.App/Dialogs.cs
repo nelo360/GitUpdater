@@ -595,7 +595,7 @@ public sealed class CommitDialog : ThemedForm
 public sealed class ProgressDialog : ThemedForm
 {
     private readonly Label _label = new() { Dock = DockStyle.Top, Height = 40, Padding = new Padding(12, 12, 12, 0) };
-    private readonly ProgressBar _bar = new() { Dock = DockStyle.Top, Height = 22, Style = ProgressBarStyle.Marquee, Margin = new Padding(12) };
+    private readonly ThemedProgress _bar = new() { Dock = DockStyle.Top, Height = 22, Style = ProgressBarStyle.Marquee, Margin = new Padding(12) };
     private readonly CancellationTokenSource _cts = new();
 
     public CancellationToken Token => _cts.Token;

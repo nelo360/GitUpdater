@@ -10,7 +10,7 @@ public sealed class AppUpdateForm : ThemedForm
     private readonly AppController _c;
     private readonly Label _status = new() { Dock = DockStyle.Top, Height = 48, Padding = new Padding(8, 8, 8, 0), UseMnemonic = false };
     private readonly TextBox _notes = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
-    private readonly ProgressBar _progress = new() { Dock = DockStyle.Bottom, Height = 8, Visible = false };
+    private readonly ThemedProgress _progress = new() { Dock = DockStyle.Bottom, Height = 8, Visible = false };
     private readonly Button _install = DialogKit.Btn("Actualizar ahora");
     private readonly CancellationTokenSource _cancel = new();
     private AppRelease? _release;
