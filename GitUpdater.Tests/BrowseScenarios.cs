@@ -50,6 +50,13 @@ static partial class Tests
         var pushed = (await updater.CheckAsync(author)).PushedAt;
         Check("lee del reflog la fecha del último push", pushed is { } p && (DateTime.Now - p).Duration() < TimeSpan.FromMinutes(2), pushed?.ToString());
 
+        var none = await updater.CheckAsync(author);
+        Check("lee el último commit y no hay tag", none.LastCommitSubject == "cuarto" && none.LastCommitAt is { } at && (DateTime.Now - at).Duration() < TimeSpan.FromMinutes(2) && none.LastTag == "", none.LastCommitSubject + "|" + none.LastTag);
+        G(author, "tag", "v1.2.3");
+        Commit(author, "despues.txt", "d\n", "quinto");
+        var tagged = await updater.CheckAsync(author);
+        Check("y el último tag que alcanza la rama", tagged.LastTag == "v1.2.3" && tagged.LastCommitSubject == "quinto", tagged.LastTag);
+
         var rtf = MarkdownRtf.Convert("# A {b}\n\n**negrita** `x\\y` [web](https://example.com) <img src=x>\n\n```\n{\n```\n");
         Check("convierte el Markdown escapando las llaves", rtf.Contains(@"A \{b\}") && rtf.Contains(@"{\b negrita}") && rtf.Contains("https://example.com") && !rtf.Contains("<img"), rtf);
     }

@@ -99,6 +99,12 @@ public sealed class AppController
         SettingsStore.Save(Settings);
     }
 
+    public void SaveHiddenColumns(List<string>? hidden)
+    {
+        Settings.HiddenColumns = hidden;
+        SettingsStore.Save(Settings);
+    }
+
     public void SaveColumnOrder(List<string> order)
     {
         if (Settings.ColumnOrder.SequenceEqual(order)) return;
@@ -119,6 +125,7 @@ public sealed class AppController
     public void ApplySettings(AppSettings settings)
     {
         settings.ColumnOrder = Settings.ColumnOrder; // se cambia arrastrando las columnas
+        settings.HiddenColumns = Settings.HiddenColumns; // y se eligen con el clic derecho en la cabecera
         (settings.WindowWidth, settings.WindowHeight, settings.WindowMaximized, settings.ColumnWidths) =
             (Settings.WindowWidth, Settings.WindowHeight, Settings.WindowMaximized, Settings.ColumnWidths);
         (settings.DetailHeight, settings.ConsoleHeight) = (Settings.DetailHeight, Settings.ConsoleHeight);

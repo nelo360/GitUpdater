@@ -118,6 +118,12 @@ public sealed class AppSettings
     /// <summary>A qué remotos se sube en los repositorios con varios («ruta|remoto» → sí o no).</summary>
     public Dictionary<string, bool> PushRemotes { get; set; } = new();
 
+    /// <summary>Columnas de la lista que el usuario ha quitado; «null» si no ha elegido (salen las de serie).</summary>
+    public List<string>? HiddenColumns { get; set; }
+
+    /// <summary>Las columnas opcionales, que no salen hasta que se piden.</summary>
+    public static readonly string[] DefaultHiddenColumns = { "Servidor", "Cambios", "OtrasRamas", "Carpeta", "UltCommit", "UltTag" };
+
     /// <summary>Enseñar la columna con la ruta completa, además del nombre.</summary>
     public bool ShowPath { get; set; } = true;
 

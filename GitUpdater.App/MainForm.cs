@@ -12,6 +12,10 @@ public sealed class MainForm : ThemedForm
     private Font? _nameFont;
     private const string PushColumn = "Push";
     private const string DateFormat = "dd/MM/yyyy HH:mm";
+    private const string ServerColumn = "Servidor", ChangesColumn = "Cambios", OtherColumn = "OtrasRamas", FolderColumn = "Carpeta",
+        LastCommitColumn = "UltCommit", LastTagColumn = "UltTag";
+    private readonly ToolStripMenuItem _miColumns = new("Columnas");
+    private readonly ContextMenuStrip _columnMenu = new();
 
     private readonly AppController _c;
 
@@ -107,7 +111,7 @@ public sealed class MainForm : ThemedForm
         menuBar.Items.AddRange(new ToolStripItem[]
         {
             Menu("&Repositorio", _newRepo, _clone, _explore),
-            Menu("&Ver", _consoleToggle, _logs, _news, new ToolStripSeparator(), _miOnlyAttention, _miShowPath),
+            Menu("&Ver", _consoleToggle, _logs, _news, new ToolStripSeparator(), _miOnlyAttention, _miShowPath, _miColumns),
             Menu("&Herramientas", _settings),
             Menu("A&yuda", _help, _updates, new ToolStripSeparator(), _about),
         });
@@ -220,19 +224,28 @@ public sealed class MainForm : ThemedForm
 
         var center = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 160, MinimumWidth = 160 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Ruta", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Ruta", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38, MinimumWidth = 90 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subir", HeaderText = "Por subir", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits locales que el servidor aún no tiene" } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Bajar", HeaderText = "Por bajar", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits del servidor que aún no tienes" } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = PullColumn, HeaderText = "Último pull", Width = 120, HeaderCell = { ToolTipText = "Fecha del último pull que descargó cambios" } });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Detalle", HeaderText = "Detalle", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Avisos", HeaderText = "Avisos", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Detalle", HeaderText = "Detalle", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38, MinimumWidth = 90 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Avisos", HeaderText = "Avisos", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 24, MinimumWidth = 70 });
 
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = PushColumn, HeaderText = "Último push", Width = 120, DisplayIndex = _grid.Columns[PullColumn]!.Index + 1, HeaderCell = { ToolTipText = "Fecha del último push hecho desde este equipo" } });
 
         // Solo el nombre de la carpeta, delante de la ruta.
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = NameColumn, HeaderText = "Repositorio", Width = 180, DisplayIndex = _grid.Columns["Repo"]!.Index });
         _grid.Columns["Repo"]!.Visible = _miShowPath.Checked = _c.Settings.ShowPath;
+
+        // Columnas opcionales: no salen hasta que se piden (clic derecho en la cabecera o Ver > Columnas).
+        var right = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = ServerColumn, HeaderText = "Servidor", Width = 120, HeaderCell = { ToolTipText = "Dónde está el repositorio: GitHub, GitLab…" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = ChangesColumn, HeaderText = "Sin guardar", Width = 80, DefaultCellStyle = right, HeaderCell = { ToolTipText = "Archivos con cambios que aún no están en un commit" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = OtherColumn, HeaderText = "Otras ramas", Width = 90, DefaultCellStyle = right, HeaderCell = { ToolTipText = "Commits por subir en ramas distintas de la actual" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = FolderColumn, HeaderText = "Carpeta", Width = 140, HeaderCell = { ToolTipText = "La carpeta que contiene el repositorio" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = LastCommitColumn, HeaderText = "Último commit", Width = 280, HeaderCell = { ToolTipText = "Fecha y asunto del último commit de la rama actual" } });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = LastTagColumn, HeaderText = "Último tag", Width = 90, HeaderCell = { ToolTipText = "El tag más reciente de la rama actual" } });
 
         // Las columnas se reordenan arrastrando la cabecera, y el orden se recuerda.
         _grid.AllowUserToOrderColumns = true;
@@ -242,6 +255,27 @@ public sealed class MainForm : ThemedForm
         if (saved.Count > 0 && !saved.Contains(NameColumn) && saved.IndexOf("Repo") is var at and >= 0) saved.Insert(at, NameColumn);
         foreach (var name in saved)
             if (_grid.Columns[name] is { } column) column.DisplayIndex = position++;
+        // Las opcionales que no estaban en un orden guardado van junto a lo que se parece.
+        void Place(string name, string after)
+        {
+            if (saved.Contains(name) || _grid.Columns[name] is not { } column || _grid.Columns[after] is not { } anchor) return;
+            column.DisplayIndex = anchor.DisplayIndex + (column.DisplayIndex > anchor.DisplayIndex ? 1 : 0);
+        }
+        Place(ServerColumn, "Rama");
+        Place(FolderColumn, "Repo");
+        Place(ChangesColumn, "Bajar");
+        Place(OtherColumn, ChangesColumn);
+        Place(LastCommitColumn, PushColumn);
+        Place(LastTagColumn, LastCommitColumn);
+        ApplyColumns();
+        _grid.ColumnHeaderMouseClick += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right) return;
+            FillColumnMenu(_columnMenu.Items);
+            _columnMenu.Show(Cursor.Position);
+        };
+        _miColumns.DropDownItems.Add(new ToolStripMenuItem("-"));
+        _miColumns.DropDownOpening += (_, _) => FillColumnMenu(_miColumns.DropDownItems);
         _grid.ColumnDisplayIndexChanged += (_, _) =>
             _c.SaveColumnOrder(_grid.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList());
 
@@ -255,11 +289,70 @@ public sealed class MainForm : ThemedForm
                 case PullColumn: e.SortResult = Nullable.Compare(a?.PulledAt, b?.PulledAt); break;
                 case PushColumn: e.SortResult = Nullable.Compare(a?.PushedAt, b?.PushedAt); break;
                 case "Subir": e.SortResult = (a?.Ahead ?? 0).CompareTo(b?.Ahead ?? 0); break;
+                case ChangesColumn: e.SortResult = (a?.ChangedFiles.Count ?? 0).CompareTo(b?.ChangedFiles.Count ?? 0); break;
+                case OtherColumn: e.SortResult = (a?.OtherUnpushed.Sum(x => x.Count) ?? 0).CompareTo(b?.OtherUnpushed.Sum(x => x.Count) ?? 0); break;
+                case LastCommitColumn: e.SortResult = Nullable.Compare(a?.LastCommitAt, b?.LastCommitAt); break;
                 case "Bajar": e.SortResult = (a?.Behind ?? 0).CompareTo(b?.Behind ?? 0); break;
                 default: return;
             }
             e.Handled = true;
         };
+    }
+
+    // ── Qué columnas se ven ──────────────────────────────────────────────────────
+
+    /// <summary>Lo que ofrece el menú de columnas, para las pruebas: «[x] Estado | [ ] Servidor…».</summary>
+    public string ColumnChoices()
+    {
+        using var menu = new ContextMenuStrip();
+        FillColumnMenu(menu.Items);
+        return string.Join(" | ", menu.Items.OfType<ToolStripMenuItem>().Select(i => (i.Checked ? "[x] " : "[ ] ") + i.Text));
+    }
+
+    /// <summary>Marca o desmarca una columna del menú, como si se pulsara.</summary>
+    public void ToggleColumn(string text)
+    {
+        using var menu = new ContextMenuStrip();
+        FillColumnMenu(menu.Items);
+        menu.Items.OfType<ToolStripMenuItem>().First(i => i.Text == text).PerformClick();
+    }
+
+    private HashSet<string> HiddenColumns() => (_c.Settings.HiddenColumns ?? AppSettings.DefaultHiddenColumns.ToList()).ToHashSet();
+
+    private void ApplyColumns()
+    {
+        var hidden = HiddenColumns();
+        foreach (DataGridViewColumn column in _grid.Columns)
+            if (column.Name is not ("Repo" or NameColumn)) column.Visible = !hidden.Contains(column.Name);
+    }
+
+    /// <summary>Una casilla por columna, en el orden en que están en pantalla (la ruta se maneja con «Mostrar ruta»).</summary>
+    private void FillColumnMenu(ToolStripItemCollection items)
+    {
+        items.Clear();
+        foreach (var column in _grid.Columns.Cast<DataGridViewColumn>().Where(c => c.Name != NameColumn).OrderBy(c => c.DisplayIndex))
+        {
+            var name = column.Name;
+            var item = new ToolStripMenuItem(column.HeaderText.Replace("&", "&&")) { Checked = name == "Repo" ? _miShowPath.Checked : column.Visible, CheckOnClick = false };
+            item.Click += (_, _) =>
+            {
+                if (name == "Repo") { _miShowPath.Checked = !_miShowPath.Checked; return; }
+                var hidden = HiddenColumns();
+                if (!hidden.Remove(name)) hidden.Add(name);
+                _c.SaveHiddenColumns(hidden.ToList());
+                ApplyColumns();
+            };
+            items.Add(item);
+        }
+        items.Add(new ToolStripSeparator());
+        var reset = new ToolStripMenuItem("Restablecer las columnas visibles");
+        reset.Click += (_, _) =>
+        {
+            _c.SaveHiddenColumns(null);
+            _miShowPath.Checked = true;
+            ApplyColumns();
+        };
+        items.Add(reset);
     }
 
     private void BuildMenu()
@@ -383,7 +476,9 @@ public sealed class MainForm : ThemedForm
         _menu.Opening += (_, e) =>
         {
             var rows = SelectedAll();
-            if (rows.Count == 0) e.Cancel = true;
+            var at = _grid.PointToClient(Cursor.Position);
+            if (_grid.HitTest(at.X, at.Y).Type == DataGridViewHitTestType.ColumnHeader) e.Cancel = true; // la cabecera tiene el suyo
+            else if (rows.Count == 0) e.Cancel = true;
             else { Arrange(); Refresh(rows); }
         };
 
@@ -604,7 +699,13 @@ public sealed class MainForm : ThemedForm
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? "", // añadida al final; en pantalla va junto a «Último pull»
-            _names.GetValueOrDefault(r.Path) ?? RepoNames.Of(new[] { r.Path })[r.Path]); // durante una ejecución aún no está
+            _names.GetValueOrDefault(r.Path) ?? RepoNames.Of(new[] { r.Path })[r.Path], // durante una ejecución aún no está
+            string.Join(" + ", r.Servers.Values.Distinct()),
+            r.ChangedFiles.Count > 0 ? r.ChangedFiles.Count.ToString() : "",
+            r.OtherUnpushed.Count > 0 ? r.OtherUnpushed.Sum(x => x.Count).ToString() : "",
+            Path.GetFileName(Path.GetDirectoryName(r.Path.TrimEnd('\\', '/'))) ?? "",
+            r.LastCommitAt is { } last ? last.ToString(DateFormat) + "  " + r.LastCommitSubject : "",
+            r.LastTag);
         var row = _grid.Rows[i];
         row.Tag = r;
         row.Cells[NameColumn].Style.Font = _nameFont ??= new Font(_grid.Font, FontStyle.Bold);

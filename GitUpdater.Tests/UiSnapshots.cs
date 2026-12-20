@@ -45,6 +45,11 @@ static class UiSnapshots
         results[1].PulledAt = DateTime.Now.AddDays(-2).AddHours(-3); // garmin: bajó cambios hace dos días
         results[3].PulledAt = DateTime.Now.AddDays(-9);              // zeus
         results[0].ChangedFiles = new() { "declaracion/plantilla.txt", "web/index.html" };
+        results[0].Servers = new() { ["origin"] = "GitHub" };
+        results[1].Servers = new() { ["origin"] = "GitLab", ["github"] = "GitHub" };
+        results[0].LastCommitAt = DateTime.Now.AddHours(-3); results[0].LastCommitSubject = "Arregla el menú móvil"; results[0].LastTag = "v2.4.0";
+        results[1].LastCommitAt = DateTime.Now.AddDays(-12); results[1].LastCommitSubject = "Versión 0.2.2"; results[1].LastTag = "v0.2.2";
+        results[1].OtherUnpushed = new() { new("desarrollo", 4) };
         foreach (var r in results) if (r.SuggestedCommand.Length == 0) r.SuggestedCommand = $"git -C \"{r.Path}\" status -sb";
         HistoryStore.SaveLast(results);
         for (var i = 0; i < 3; i++)
@@ -58,6 +63,16 @@ static class UiSnapshots
         Theming.Init(Environment.GetEnvironmentVariable("GITUPDATER_THEME") ?? "light"); // para revisar cada tema
         var controller = new AppController();
 
+        controller.Settings.HiddenColumns = new();
+        using (var cols = new MainForm(controller))
+        {
+            Show(cols);
+            Save(cols, Path.Combine(outDir, "1b-columnas.png"));
+            Console.WriteLine("Columnas: " + cols.ColumnChoices());
+            cols.ToggleColumn("Carpeta");
+            Console.WriteLine("Tras quitar «Carpeta»: " + string.Join(",", controller.Settings.HiddenColumns ?? new()));
+        }
+        controller.Settings.HiddenColumns = null;
         using (var main = new MainForm(controller))
         {
             Show(main);

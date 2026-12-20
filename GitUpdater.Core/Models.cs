@@ -89,6 +89,13 @@ public sealed class RepoResult
     /// <summary>Cuándo se hizo el último pull que descargó cambios (aunque no sea el de esta ejecución).</summary>
     public DateTime? PulledAt { get; set; }
 
+    /// <summary>El último commit de la rama actual: cuándo se hizo y su asunto.</summary>
+    public DateTime? LastCommitAt { get; set; }
+    public string LastCommitSubject { get; set; } = "";
+
+    /// <summary>El tag más reciente que alcanza la rama actual («v0.2.3»), o vacío si no hay.</summary>
+    public string LastTag { get; set; } = "";
+
     /// <summary>Último push desde este equipo (con GitUpdater o con cualquier otro programa).</summary>
     public DateTime? PushedAt { get; set; }
 

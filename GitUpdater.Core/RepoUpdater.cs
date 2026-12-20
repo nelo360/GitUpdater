@@ -52,6 +52,7 @@ public sealed class RepoUpdater
             result.PushedAt = await LastPushAsync(repo, ct);
             result.Remotes = await Remotes.StatesAsync(_git, _settings, repo, fetch: result.Status != RepoStatus.Error, ct);
             result.Servers = await Remotes.ServersAsync(_git, repo, ct);
+            await ReadLastAsync(repo, result, ct);
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
         }
@@ -63,6 +64,19 @@ public sealed class RepoUpdater
         {
             return new RepoResult { Path = repo, Status = RepoStatus.Error, Detail = ex.Message, SuggestedCommand = $"git -C \"{repo}\" status" };
         }
+    }
+
+    /// <summary>Último commit y último tag, para las columnas opcionales de la lista.</summary>
+    private async Task ReadLastAsync(string repo, RepoResult result, CancellationToken ct)
+    {
+        var log = await _git.RunAsync(repo, new[] { "log", "-1", "--format=%ct%x1f%s" }, ct, silent: true);
+        if (log.Ok && log.Text.Split('\u001f') is { Length: 2 } f && long.TryParse(f[0], out var seconds))
+        {
+            result.LastCommitAt = DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime;
+            result.LastCommitSubject = f[1].Trim();
+        }
+        var tag = await _git.RunAsync(repo, new[] { "describe", "--tags", "--abbrev=0" }, ct, silent: true);
+        if (tag.Ok) result.LastTag = tag.Text.Trim();
     }
 
     /// <summary>
