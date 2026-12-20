@@ -9,7 +9,7 @@
     <RootNamespace>GitUpdater.App</RootNamespace>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Version>0.2.2</Version>
+    <Version>0.2.3</Version>
     <Product>GitUpdater</Product>
     <Description>Actualiza con git pull todos tus repositorios.</Description>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

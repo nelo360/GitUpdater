@@ -1,7 +1,9 @@
 # Cambios
 
-## Sin publicar
+## 0.2.3
 
+- Columnas opcionales en la lista (clic derecho en la cabecera o Ver > Columnas): servidor, archivos sin guardar, commits por subir en otras ramas, carpeta, último commit y último tag.
+- La barra de progreso usa los colores del tema, y se ve bien también en los temas oscuros.
 - En la lista, al dejar el ratón sobre un repositorio, y en el panel de abajo se ve el servidor, el proyecto, si es público o privado y si conecta por HTTPS o SSH.
 
 ## 0.2.2
