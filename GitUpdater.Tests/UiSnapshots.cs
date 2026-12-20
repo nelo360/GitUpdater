@@ -483,9 +483,9 @@ static class UiSnapshots
             Path = results[3].Path, Branch = "main", Ahead = 1, Status = RepoStatus.UpToDate,
             Remotes =
             {
-                new() { Name = "origin", Primary = true, Published = true, Ahead = 1, Included = true },
-                new() { Name = "github", Published = true, Ahead = 3, Included = true },
-                new() { Name = "upstream", Published = true, Behind = 2 },
+                new() { Name = "origin", Url = "https://gitlab.com/ana/ejemplo.git", Primary = true, Published = true, Ahead = 1, Included = true },
+                new() { Name = "github", Url = "git@github.com:ana/ejemplo.git", Published = true, Ahead = 3, Included = true },
+                new() { Name = "upstream", Url = "https://git.miempresa.es/equipo/ejemplo.git", Published = true, Behind = 2 },
             },
         };
         using (var push = new PushDialog(new[] { new PushItem(two, new List<string> { "abc1234 Cambio de ejemplo (Nelo)" }) }))

@@ -47,6 +47,20 @@ public static class Remotes
         return list;
     }
 
+    /// <summary>El servidor de cada remoto, con una sola llamada a git.</summary>
+    public static async Task<Dictionary<string, string>> ServersAsync(GitRunner git, string repo, CancellationToken ct = default)
+    {
+        var servers = new Dictionary<string, string>();
+        // Cada línea: «nombre<tab>dirección (fetch)».
+        foreach (var line in (await git.RunAsync(repo, new[] { "remote", "-v" }, ct)).Lines)
+        {
+            var tab = line.IndexOf('\t');
+            var end = line.LastIndexOf(" (fetch)", StringComparison.Ordinal);
+            if (tab > 0 && end > tab) servers[line[..tab]] = RemoteUrl.Server(line[(tab + 1)..end]);
+        }
+        return servers;
+    }
+
     /// <summary>El estado de cada remoto, o una lista vacía si hay menos de dos. Con <paramref name="fetch"/> consulta los secundarios.</summary>
     public static async Task<List<RemoteState>> StatesAsync(GitRunner git, AppSettings settings, string repo, bool fetch, CancellationToken ct = default)
     {

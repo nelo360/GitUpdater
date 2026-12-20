@@ -76,6 +76,23 @@ static partial class Tests
         Check("lo que no está en el último commit no sale", await w.HeadFileAsync(null, "no-existe.txt") is null);
 
         await CopyBlocksScenarios(git);
+
+        var cases = new (string Url, string Server)[]
+        {
+            ("https://github.com/a/b.git", "GitHub"), ("git@gitlab.com:a/b.git", "GitLab"), ("ssh://git@ssh.github.com:443/a/b", "GitHub"),
+            ("https://usuario:clave@bitbucket.org/a/b", "Bitbucket"), ("git@ssh.dev.azure.com:v3/o/p/r", "Azure DevOps"),
+            ("https://git.miempresa.es:8443/a/b", "git.miempresa.es"), ("trabajo:a/b.git", "trabajo"), (@"C:\repos\b.git", "carpeta local"),
+            (@"\\servidor\repos\b", "carpeta local"), ("../otro", "carpeta local"), ("file:///c:/b.git", "carpeta local"),
+        };
+        var wrong = cases.Where(c => RemoteUrl.Server(c.Url) != c.Server).Select(c => $"{c.Url} -> {RemoteUrl.Server(c.Url)}").ToList();
+        Check("dice en qué servidor está cada dirección", wrong.Count == 0, string.Join(" | ", wrong));
+        var named = await Remotes.ServersAsync(git, repo);
+        Check("sin remotos no hay servidores", named.Count == 0);
+        G(repo, "remote", "add", "origin", "git@gitlab.com:a/b.git");
+        G(repo, "remote", "add", "github", "https://github.com/a/b.git");
+        named = await Remotes.ServersAsync(git, repo);
+        Check("y el de cada remoto del repositorio", named.Count == 2 && named["origin"] == "GitLab" && named["github"] == "GitHub",
+            string.Join(" | ", named.Select(x => $"{x.Key}={x.Value}")));
     }
 
     /// <summary>Copiar todos los bloques de un lado deja el otro igual, con los finales de línea del destino.</summary>

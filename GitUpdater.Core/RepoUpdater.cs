@@ -51,6 +51,7 @@ public sealed class RepoUpdater
             result.Path = repo;
             result.PushedAt = await LastPushAsync(repo, ct);
             result.Remotes = await Remotes.StatesAsync(_git, _settings, repo, fetch: result.Status != RepoStatus.Error, ct);
+            result.Servers = await Remotes.ServersAsync(_git, repo, ct);
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
         }

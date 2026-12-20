@@ -101,13 +101,13 @@ public sealed class PushDialog : ThemedForm
             {
                 var box = new CheckBox
                 {
-                    Text = $"Subir a {remote.Name}: {remote.Summary}", AutoSize = true, UseMnemonic = false,
+                    Text = $"Subir a {remote.Name} ({RemoteUrl.Server(remote.Url)}): {remote.Summary}", AutoSize = true, UseMnemonic = false,
                     Enabled = remote.Behind == 0, Checked = remote.Behind == 0 && Ticked(item.Repo, remote),
                 };
                 box.CheckedChanged += (_, _) => _choices[Remotes.Key(item.Repo.Path, remote.Name)] = box.Checked;
                 _remotes.Controls.Add(box);
             }
-        _where.Text = $"{Shell.Shorten(item.Repo.Path)}\nRama: {item.Repo.Branch}" + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
+        _where.Text = $"{Shell.Shorten(item.Repo.Path)}\nRama: {item.Repo.Branch}" + (item.Repo.Remotes.Count < 2 && item.Repo.Servers.Count > 0 ? $"   ·   {item.Repo.RemoteLabel(item.Repo.Servers.Keys.First())}" : "") + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
         foreach (var line in item.Commits)
         {
             // Cada línea llega como «hash mensaje (autor)».
@@ -386,6 +386,7 @@ public sealed class RemoteDialog : ThemedForm
         {
             Text = (remotes.Count == 0 ? "Este repositorio no tiene remoto."
                     : "Elige un remoto para cambiar su dirección, o escribe un nombre nuevo para añadir otro.") +
+                   (remotes.Count == 0 ? "" : "\nAhora: " + string.Join("   ·   ", remotes.Select(r => $"{r.Name} en {GitUpdater.Core.RemoteUrl.Server(r.Url)}"))) +
                    $"\n{repoPath}  (rama '{branch}')\n\nPega la dirección que te da GitHub, GitLab… al crear el repositorio vacío.",
             AutoSize = true, MaximumSize = new Size(560, 0), Margin = new Padding(0, 0, 0, 8),
         };

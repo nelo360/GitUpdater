@@ -65,6 +65,12 @@ public sealed class RepoResult
     /// <summary>Todos los remotos, solo cuando hay más de uno.</summary>
     public List<RemoteState> Remotes { get; set; } = new();
 
+    /// <summary>En qué servidor está cada remoto (nombre → servidor). Sin la dirección, que puede llevar credenciales.</summary>
+    public Dictionary<string, string> Servers { get; set; } = new();
+
+    /// <summary>«origin en GitLab», o solo el nombre si no se sabe el servidor.</summary>
+    public string RemoteLabel(string name) => Servers.TryGetValue(name, out var server) ? $"{name} en {server}" : name;
+
     /// <summary>Remotos secundarios a los que falta subir.</summary>
     [JsonIgnore]
     public IEnumerable<RemoteState> OtherPending => Remotes.Where(x => !x.Primary && x.Pending);

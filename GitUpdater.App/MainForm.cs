@@ -567,7 +567,7 @@ public sealed class MainForm : ThemedForm
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
+            r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {string.Join(" + ", r.Remotes.Select(x => RemoteUrl.Server(x.Url)))}" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? "", // añadida al final; en pantalla va junto a «Último pull»
@@ -612,11 +612,12 @@ public sealed class MainForm : ThemedForm
         if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
+        if (r.Remotes.Count < 2 && r.Servers.Count > 0) lines.Add("Remoto: " + string.Join(", ", r.Servers.Keys.Select(r.RemoteLabel)));
         if (r.Remotes.Count > 1)
         {
             lines.Add("");
             lines.Add("Remotos:");
-            lines.AddRange(r.Remotes.Select(x => $"    {x.Name}{(x.Primary ? " (se baja de él)" : "")}: {x.Summary}   {ActivityLog.Redact(x.Url)}"));
+            lines.AddRange(r.Remotes.Select(x => $"    {x.Name} en {RemoteUrl.Server(x.Url)}{(x.Primary ? " (se baja de él)" : "")}: {x.Summary}   {ActivityLog.Redact(x.Url)}"));
         }
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Notes.Any()) { lines.Add(""); lines.AddRange(r.Notes.Select(w => "⚠ " + w)); }

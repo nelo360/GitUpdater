@@ -5,6 +5,7 @@
 - La ventana de subir y las demás listas y títulos muestran el nombre del repositorio en lugar de la ruta.
 - En la comparación se pueden pasar bloques de un lado a otro y guardar el archivo modificado; en el explorador, recuperar bloques del último commit.
 - Explorador de cada repositorio, con editor propio, comparación con el último commit, cambios, commit (también por bloques), subida y búsqueda. Solo en la versión completa.
+- Los remotos indican en qué servidor están (GitHub, GitLab…), en la lista, el panel de abajo, al subir y al configurarlos.
 - En el explorador, un clic en el panel izquierdo enseña el archivo a la derecha.
 - Columna «Repositorio» con el nombre de cada uno. La ruta se puede ocultar en Ver > Mostrar ruta.
 

@@ -41,6 +41,20 @@ public static class GitErrors
 
 public static class RemoteUrl
 {
+    /// <summary>En qué servidor está un remoto, por su dirección: «GitHub», «GitLab», el nombre del equipo o «carpeta local».</summary>
+    public static string Server(string remote)
+    {
+        remote = remote.Trim();
+        var m = Regex.Match(remote, @"^(?:https?|ssh|git)://(?:[^@/]*@)?(?<host>[^/:?#]+)", RegexOptions.IgnoreCase);
+        // La forma corta de SSH («git@equipo:ruta»). Una sola letra antes de «:» es una unidad de Windows.
+        if (!m.Success && !remote.Contains("://")) m = Regex.Match(remote, @"^(?:[^@/\\:]+@)?(?<host>[^/\\:@]{2,}):");
+        if (!m.Success) return "carpeta local";
+        var host = m.Groups["host"].Value.ToLowerInvariant();
+        bool Is(string domain) => host == domain || host.EndsWith("." + domain, StringComparison.Ordinal);
+        return Is("github.com") ? "GitHub" : Is("gitlab.com") ? "GitLab" : Is("bitbucket.org") ? "Bitbucket"
+            : Is("codeberg.org") ? "Codeberg" : Is("dev.azure.com") || Is("visualstudio.com") ? "Azure DevOps" : host;
+    }
+
     /// <summary>
     /// Convierte la dirección de un remoto (ssh, scp o https) en la página web del repositorio.
     /// Devuelve null si no es un servidor web (una carpeta local, por ejemplo).
