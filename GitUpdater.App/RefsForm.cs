@@ -115,7 +115,8 @@ public sealed class RefsForm : ThemedForm
                 menu.Copy(OnTags ? "Copiar nombre del tag" : "Copiar nombre de la rama", list.SelectedItems[0].Tag is BranchRow row ? row.Name : ((GitRef)list.SelectedItems[0].Tag!).Name);
             });
         foreach (var list in new[] { _branches, _tags })
-            CommitLinks.Attach(list, refs.Runner, i => i.Tag is BranchRow row ? new CommitRef(refs.Repo, row.Newest.Hash) : new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash, TagName: ((GitRef)i.Tag!).Name), () => { Changed = true; Loading = LoadAsync(fetch: false); });
+            CommitLinks.Attach(list, refs.Runner, i => i.Tag is BranchRow row ? new CommitRef(refs.Repo, row.Newest.Hash) : new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash, TagName: ((GitRef)i.Tag!).Name), () => { Changed = true; Loading = LoadAsync(fetch: false); },
+                i => i.Tag is BranchRow row ? HistoryOfAsync(row.Newest.Hash) : Task.FromResult<IReadOnlyList<CommitRef>>(Array.Empty<CommitRef>()));
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
         FormClosing += (_, e) =>
         {
@@ -137,6 +138,13 @@ public sealed class RefsForm : ThemedForm
 
     /// <summary>Las copias de la rama en los remotos con su mismo nombre: las que se pueden borrar con ella.</summary>
     private static List<BranchRemote> ServerCopies(BranchRow row) => row.Remotes.Where(x => x.Ref.Name == row.Name).ToList();
+
+    /// <summary>Los últimos commits de una rama, para recorrerlos desde la ventana del commit.</summary>
+    private async Task<IReadOnlyList<CommitRef>> HistoryOfAsync(string from)
+    {
+        var log = await _refs.Runner.RunAsync(_refs.Repo, new[] { "log", "--format=%h", "-n", "200", from, "--" }, _closing.Token);
+        return log.Lines.Select(hash => new CommitRef(_refs.Repo, hash)).ToList();
+    }
 
     private static ListView NewList() => new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
 

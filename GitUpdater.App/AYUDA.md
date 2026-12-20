@@ -80,7 +80,7 @@ Solo en la versión completa. Botón derecho sobre un repositorio > **Abrir en e
 
 ## Ver un commit
 
-En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo.
+En «Subir», en el panel de detalle, en el historial, en novedades, al comparar y en ramas y tags, **doble clic** o **Enter** abre el commit: mensaje, autor, dónde está y los cambios archivo por archivo. En esa ventana, **▲ Más nuevo** y **▼ Más antiguo** (Alt + ↑ / ↓) o el desplegable pasan a otros commits de la misma lista; si se abre desde una rama, se recorre su historial.
 
 **Revertir.** En «Ver historial y README», selecciona uno o varios commits (Ctrl o Mayúsculas) y pulsa **Revertir…**, o usa el botón derecho. Se crean commits nuevos que anulan esos cambios, uno por cada uno o uno solo con todo; no se borra historial ni se sube nada, así que sirve también con commits ya subidos. Los commits deben estar en tu rama actual y no puede haber cambios sin commit. Si alguno choca con cambios posteriores, no se revierte ninguno. Las fusiones no se pueden revertir desde aquí.
 

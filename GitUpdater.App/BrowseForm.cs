@@ -94,7 +94,7 @@ public sealed class BrowseForm : ThemedForm
         _search.TextChanged += (_, _) => Filter();
         _list.RetrieveVirtualItem += (_, e) => e.Item = Row(_shown[e.ItemIndex]);
         _list.SelectedIndexChanged += async (_, _) => { if (_list.SelectedIndices.Count > 0) await ShowCommitAsync(_shown[_list.SelectedIndices[0]].Hash); };
-        _changes.Click += (_, _) => { if (SelectedCommit is { } c) CommitLinks.Open(this, _repo.Runner, c); };
+        _changes.Click += (_, _) => { if (SelectedCommit is { } c) CommitLinks.Open(this, _repo.Runner, c, CommitLinks.Around(_list, i => new CommitRef(_repo.Folder, i.SubItems[3].Text, _repo.Url))); };
         CommitLinks.Attach(_list, repo.Runner, _ => SelectedCommit, () => Loading = LoadAsync(fetch: false));
         if (repo.Url is null) Menus.Attach(_list, menu => { if (_list.SelectedIndices.Count > 0) menu.Add("Revertir…", async () => await RevertAsync(), _revert.Enabled); });
         _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(200, _list.ClientSize.Width - 130 - 160 - 80);

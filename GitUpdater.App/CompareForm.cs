@@ -49,7 +49,7 @@ public sealed class CompareForm : ThemedForm
         Menus.Attach(_incoming, menu => { if (_incoming.SelectedItems.Count > 0) menu.Add(_pick); });
         foreach (var list in new[] { _incoming, _mine })
             CommitLinks.Attach(list, refs.Runner, i => new CommitRef(refs.Repo, ((CommitInfo)i.Tag!).Hash));
-        _view.Click += (_, _) => { if (Selected is { } c) CommitLinks.Open(this, _refs.Runner, new CommitRef(_refs.Repo, c.Hash)); };
+        _view.Click += (_, _) => { if (Selected is { } c) CommitLinks.Open(this, _refs.Runner, new CommitRef(_refs.Repo, c.Hash), CommitLinks.Around(_tabs.SelectedIndex == 1 ? _mine : _incoming, i => new CommitRef(_refs.Repo, ((CommitInfo)i.Tag!).Hash))); };
         _pick.Click += async (_, _) => await PickAsync();
         Shown += (_, _) => Loading = LoadAsync();
         FormClosing += (_, e) => { if (_busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };

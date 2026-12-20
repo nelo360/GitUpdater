@@ -9,19 +9,40 @@ public sealed record CommitRef(string Repo, string Hash, string? ExploredUrl = n
 /// <summary>Lo que se puede hacer con una lista de commits, igual en toda la aplicación.</summary>
 public static class CommitLinks
 {
+    /// <summary>Cuántos commits se cargan a cada lado del que se abre, para moverse por ellos.</summary>
+    private const int Reach = 150;
+
     /// <summary>Doble clic o Enter abre el commit de la fila; mantener pulsado o Espacio lo previsualiza.</summary>
     /// <param name="changed">Se llama si desde la ventana se creó una rama o un tag.</param>
-    public static void Attach(ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed = null)
+    /// <param name="around">
+    /// Por qué commits se puede navegar al abrir una fila. Sin él, los de las demás filas de la lista.
+    /// </param>
+    public static void Attach(ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed = null,
+        Func<ListViewItem, Task<IReadOnlyList<CommitRef>>>? around = null)
     {
-        CommitPeek.Attach(list, git, of);
-        list.ItemActivate += (_, _) =>
+        async Task OpenRow()
         {
-            if (ItemOf(list) is { } item && of(item) is { } commit && Open(list.FindForm()!, git, commit)) changed?.Invoke();
-        };
-        Menus.Attach(list, menu => Fill(menu, list, git, of, changed));
+            if (ItemOf(list) is not { } item || of(item) is not { } commit) return;
+            var others = around is null || commit.TagName is not null ? Around(list, of) : await around(item);
+            if (!list.IsDisposed && Open(list.FindForm()!, git, commit, others)) changed?.Invoke();
+        }
+        CommitPeek.Attach(list, git, of);
+        list.ItemActivate += async (_, _) => await OpenRow();
+        Menus.Attach(list, menu => Fill(menu, list, git, of, changed, OpenRow));
     }
 
-    private static void Fill(ContextMenuStrip menu, ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed)
+    /// <summary>Los commits de las filas cercanas a la seleccionada, en el orden de la lista.</summary>
+    public static IReadOnlyList<CommitRef> Around(ListView list, Func<ListViewItem, CommitRef?> of)
+    {
+        if (list.SelectedIndices.Count == 0) return Array.Empty<CommitRef>();
+        var at = list.SelectedIndices[0];
+        var count = list.VirtualMode ? list.VirtualListSize : list.Items.Count;
+        var first = Math.Max(0, at - Reach);
+        return Enumerable.Range(first, Math.Min(count, at + Reach + 1) - first)
+            .Select(i => of(list.Items[i])).OfType<CommitRef>().Where(c => c.TagName is null).ToList();
+    }
+
+    private static void Fill(ContextMenuStrip menu, ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed, Func<Task> open)
     {
         var chosen = list.SelectedIndices.Cast<int>().Select(i => of(list.Items[i])).OfType<CommitRef>().ToList();
         if (chosen.Count == 0) return;
@@ -29,7 +50,7 @@ public static class CommitLinks
         var form = list.FindForm()!;
         var tag = commit.TagName is not null;
 
-        if (chosen.Count == 1) menu.Add(tag ? "Abrir el tag" : "Abrir el commit", () => { if (Open(form, git, commit)) changed?.Invoke(); });
+        if (chosen.Count == 1) menu.Add(tag ? "Abrir el tag" : "Abrir el commit", open);
         menu.Add(chosen.Count == 1 ? "Copiar hash" : $"Copiar los {chosen.Count} hashes", async () =>
         {
             var hashes = new List<string>();
@@ -73,7 +94,7 @@ public static class CommitLinks
         list.SelectedIndices.Count > 0 ? list.Items[list.SelectedIndices[0]] : null;
 
     /// <summary>Abre la ventana del commit (o del tag, si la fila es un tag). Devuelve true si desde ella se cambió algo.</summary>
-    public static bool Open(IWin32Window owner, GitRunner git, CommitRef commit)
+    public static bool Open(IWin32Window owner, GitRunner git, CommitRef commit, IReadOnlyList<CommitRef>? around = null)
     {
         if (commit.TagName is not null)
         {
@@ -81,7 +102,7 @@ public static class CommitLinks
             tag.ShowDialog(owner);
             return tag.Changed;
         }
-        using var form = new CommitForm(git, commit);
+        using var form = new CommitForm(git, commit, around);
         form.ShowDialog(owner);
         return form.Changed;
     }
@@ -97,7 +118,13 @@ public sealed class CommitList : ListView
 public sealed class CommitForm : ThemedForm
 {
     private readonly GitRunner _git;
-    private readonly CommitRef _commit;
+    private CommitRef _commit;
+    private readonly List<CommitRef> _around;
+    private int _at;
+    private readonly Button _newer = DialogKit.Btn("▲ Más nuevo");
+    private readonly Button _older = DialogKit.Btn("▼ Más antiguo");
+    private readonly ComboBox _jump = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(8, 5, 8, 0), MaxDropDownItems = 20 };
+    private readonly Label _position = new() { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = SystemColors.GrayText };
     private readonly Label _subject = new() { Dock = DockStyle.Top, Height = 26, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 6, 8, 0) };
     private readonly Label _meta = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0), ForeColor = SystemColors.GrayText };
     private readonly LinkLabel _refs = new() { Dock = DockStyle.Top, Height = 22, AutoEllipsis = true, UseMnemonic = false, Padding = new Padding(8, 2, 8, 0) };
@@ -128,10 +155,14 @@ public sealed class CommitForm : ThemedForm
     /// <summary>Termina cuando se ha cargado el commit.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
 
-    public CommitForm(GitRunner git, CommitRef commit)
+    /// <param name="around">Los commits entre los que se puede navegar, del más nuevo al más antiguo.</param>
+    public CommitForm(GitRunner git, CommitRef commit, IReadOnlyList<CommitRef>? around = null)
     {
         _git = git;
         _commit = commit;
+        _around = around?.ToList() ?? new();
+        _at = _around.FindIndex(c => c.Repo == commit.Repo && (c.Hash.StartsWith(commit.Hash) || commit.Hash.StartsWith(c.Hash)));
+        if (_at < 0) _around.Clear();
         Text = "Commit";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
@@ -139,7 +170,15 @@ public sealed class CommitForm : ThemedForm
         ClientSize = new Size(1080, 680);
         MinimumSize = new Size(720, 440);
         KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+        KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape) Close();
+            else if (e.Alt && e.KeyCode is Keys.Up or Keys.Down)
+            {
+                e.Handled = e.SuppressKeyPress = true;
+                _ = GoAsync(_at + (e.KeyCode == Keys.Up ? -1 : 1));
+            }
+        };
         _subject.Font = new Font(Font, FontStyle.Bold);
         _subject.Text = "Leyendo…";
 
@@ -169,6 +208,7 @@ public sealed class CommitForm : ThemedForm
         Controls.Add(_meta);
         Controls.Add(_subject);
         Controls.Add(bar);
+        if (_around.Count > 1) Controls.Add(Navigation());
 
         _grip.SplitterMoved += (_, _) =>
         {
@@ -188,17 +228,91 @@ public sealed class CommitForm : ThemedForm
         _branch.Click += async (_, _) => await CreateAsync(tag: false);
         _tag.Click += async (_, _) => await CreateAsync(tag: true);
         _compare.Click += async (_, _) => await CompareAsync();
-        Shown += (_, _) => Loading = LoadAsync();
+        Shown += async (_, _) =>
+        {
+            Loading = LoadAsync();
+            await NameOthersAsync();
+        };
+    }
+
+    private Control Navigation()
+    {
+        var nav = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 4, Padding = new Padding(8, 6, 8, 0) };
+        nav.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        nav.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        nav.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        nav.Controls.Add(_newer, 0, 0);
+        nav.Controls.Add(_older, 1, 0);
+        nav.Controls.Add(_jump, 2, 0);
+        nav.Controls.Add(_position, 3, 0);
+        new ToolTip().SetToolTip(_newer, "Alt + ↑");
+        new ToolTip().SetToolTip(_older, "Alt + ↓");
+        foreach (var c in _around) _jump.Items.Add(c.Hash);
+        _newer.Click += async (_, _) => await GoAsync(_at - 1);
+        _older.Click += async (_, _) => await GoAsync(_at + 1);
+        _jump.SelectionChangeCommitted += async (_, _) => await GoAsync(_jump.SelectedIndex);
+        ShowPosition();
+        return nav;
+    }
+
+    private void ShowPosition()
+    {
+        _newer.Enabled = _at > 0;
+        _older.Enabled = _at < _around.Count - 1;
+        _jump.SelectedIndex = _at;
+        _position.Text = $"{_at + 1} de {_around.Count}";
+    }
+
+    /// <summary>Pone el mensaje junto a cada hash en el desplegable.</summary>
+    private async Task NameOthersAsync()
+    {
+        if (_around.Count < 2) return;
+        var many = _around.Select(c => c.Repo).Distinct().Count() > 1;
+        foreach (var group in _around.Select((c, i) => (Commit: c, Index: i)).GroupBy(x => x.Commit.Repo))
+        {
+            var log = await _git.RunAsync(group.Key, new[] { "log", "--no-walk=unsorted", "--format=%H%x1f%s" }.Concat(group.Select(x => x.Commit.Hash)).Append("--"));
+            if (IsDisposed) return;
+            var subjects = log.Lines.Select(l => l.Split('\u001f', 2)).Where(p => p.Length == 2).ToList();
+            foreach (var (commit, index) in group)
+            {
+                if (subjects.FirstOrDefault(p => p[0].StartsWith(commit.Hash)) is not { } found) continue;
+                _jump.Items[index] = $"{found[0][..7]}  {(many ? Shell.Name(commit.Repo) + ": " : "")}{found[1]}";
+            }
+        }
+        if (!IsDisposed) _jump.SelectedIndex = _at; // cambiar un elemento quita la selección
+    }
+
+    /// <summary>Pasa a otro commit de la lista en la misma ventana.</summary>
+    public async Task GoAsync(int index)
+    {
+        if (index < 0 || index >= _around.Count || index == _at) return;
+        _at = index;
+        _commit = _around[index];
+        ShowPosition();
+        _details = null;
+        foreach (var b in new[] { _copy, _web, _branch, _tag, _compare }) b.Enabled = false;
+        _subject.Text = "Leyendo…";
+        _meta.Text = _message.Text = "";
+        _refs.Text = "";
+        _refs.Links.Clear();
+        _files.Items.Clear();
+        _diff.Clear();
+#if FULL
+        _side.Show("");
+#endif
+        await (Loading = LoadAsync());
     }
 
     private async Task LoadAsync()
     {
+        var commit = _commit;
         try
         {
-            var d = await new CommitInspector(_git, _commit.Repo).ReadAsync(_commit.Hash);
-            var url = _commit.ExploredUrl;
-            if (url is null && await new RepoSetup(_git).GetRemoteAsync(_commit.Repo) is { } remote) url = remote.Url;
-            if (IsDisposed) return;
+            var d = await new CommitInspector(_git, commit.Repo).ReadAsync(commit.Hash);
+            var url = commit.ExploredUrl;
+            if (url is null && await new RepoSetup(_git).GetRemoteAsync(commit.Repo) is { } remote) url = remote.Url;
+            if (IsDisposed || commit != _commit) return; // entretanto se ha pasado a otro
 
             _details = d;
             _webUrl = url is null ? null : RemoteUrl.ToWebUrl(url);
@@ -220,7 +334,7 @@ public sealed class CommitForm : ThemedForm
             _web.Enabled = _webUrl is not null && (d.Pushed != false || _commit.ExploredUrl is not null);
             _branch.Enabled = _tag.Enabled = _compare.Enabled = true;
         }
-        catch (Exception ex) { if (!IsDisposed) { _subject.Text = "No se pudo leer el commit."; _diff.Text = ex.Message; } }
+        catch (Exception ex) { if (!IsDisposed && commit == _commit) { _subject.Text = "No se pudo leer el commit."; _diff.Text = ex.Message; } }
     }
 
     /// <summary>Alto elegido por el usuario o, si no ha elegido, el que pide el mensaje sin comerse los cambios.</summary>

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- En la ventana de un commit se puede pasar al anterior y al siguiente (Alt + ↑ / ↓) o elegir otro en un desplegable; desde una rama, por todo su historial.
 - Menú con el botón derecho en las listas de toda la aplicación: ramas, tags, commits, archivos, stash, registros, ajustes y explorador.
 - «Ramas y tags» muestra el servidor, el proyecto y si es público o privado, y tiene una pestaña «Información» con los datos del repositorio.
 

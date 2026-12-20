@@ -326,6 +326,18 @@ static class UiSnapshots
             controller.Results.Clear();
             controller.Results.AddRange(saved);
         }
+        var walk = Tests.Git(sample, new[] { "log", "--format=%h", "-n", "6" }).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => new CommitRef(sample, x.Trim())).ToList();
+        using (var nav = new CommitForm(controller.Git!, walk[1], walk))
+        {
+            Show(nav);
+            for (var i = 0; i < 200 && !nav.Loading.IsCompleted; i++) Pump();
+            for (var i = 0; i < 30; i++) Pump();
+            var step = nav.GoAsync(2);
+            for (var i = 0; i < 200 && !step.IsCompleted; i++) Pump();
+            for (var i = 0; i < 10; i++) Pump();
+            Save(nav, Path.Combine(outDir, "31b-navegar.png"));
+        }
         using (var cf = new CommitForm(controller.Git!, new CommitRef(sample, "desarrollo")))
         {
             Show(cf);
