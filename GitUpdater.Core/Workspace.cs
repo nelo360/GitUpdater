@@ -69,6 +69,29 @@ public sealed class Workspace
         return new(rows, rows.Count == 0 ? "No hay cambios de texto respecto al último commit." : "");
     }
 
+    /// <summary>El archivo tal como lo dejaría git al sacarlo del último commit, o null si allí no está.</summary>
+    public async Task<TextFile?> HeadFileAsync(FileChange? change, string path, CancellationToken ct = default)
+    {
+        if (change is { Untracked: true } || !await HasHeadAsync(ct)) return null;
+        var old = change?.OldPath ?? path;
+        var folder = Directory.CreateTempSubdirectory("gitupdater-head-").FullName;
+        try
+        {
+            var env = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = System.IO.Path.Combine(folder, "indice") };
+            var outside = System.IO.Path.Combine(folder, "archivos") + System.IO.Path.DirectorySeparatorChar;
+            var read = await _git.RunAsync(_repo, new[] { "read-tree", "HEAD" }, ct, env: env);
+            if (!read.Ok) return null;
+            var checkout = await _git.RunAsync(_repo, new[] { "checkout-index", "--prefix=" + outside.Replace('\\', '/'), "--", old }, ct, env: env);
+            var file = System.IO.Path.Combine(outside, old);
+            return checkout.Ok && File.Exists(file) ? TextFile.Load(file) : null;
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     /// <summary>Los bloques de cambios de un archivo ya conocido por git, o null si solo se puede incluir entero.</summary>
     public async Task<FilePatch?> PatchAsync(FileChange change, CancellationToken ct = default)
     {

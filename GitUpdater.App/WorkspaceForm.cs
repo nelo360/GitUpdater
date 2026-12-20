@@ -17,6 +17,9 @@ public sealed class DocumentPage : TabPage
     public bool Comparing { get; private set; }
     public bool Modified => Editor.Modified;
 
+    /// <summary>El archivo del último commit, mientras se compara y se puede recuperar de él.</summary>
+    public TextFile? Head;
+
     public DocumentPage(string repo, string relative)
     {
         Relative = relative;
@@ -246,6 +249,9 @@ public sealed class WorkspaceForm : ThemedForm
             case Keys.Control | Keys.S: Save(Current); return true;
             case Keys.Control | Keys.W: CloseDocument(Current); return true;
             case Keys.Control | Keys.D: _compare.PerformClick(); return true;
+            case Keys.Control | Keys.Z when Current is { Comparing: true, Head: not null } d:
+                if (d.Editor.CanUndo) { d.Editor.Undo(); _ = RecompareAsync(d); }
+                return true;
             case Keys.Control | Keys.F or Keys.Control | Keys.H when Current is { Comparing: false } d:
                 _findBar.Visible = true;
                 if (d.Editor.SelectedText is { Length: > 0 and < 200 } selected && !selected.Contains('\n')) _find.Text = selected;
@@ -456,6 +462,8 @@ public sealed class WorkspaceForm : ThemedForm
             try { page = new DocumentPage(_repo, relative); }
             catch (Exception ex) { Warn("No se pudo abrir:\n" + ex.Message); return null; }
             page.ToolTipText = relative;
+            var opened = page;
+            opened.Compare.CopyRequested += async (first, last, _) => await RestoreBlockAsync(opened, first, last);
             _documents.TabPages.Add(page);
         }
         _documents.SelectedTab = page;
@@ -509,7 +517,7 @@ public sealed class WorkspaceForm : ThemedForm
                 if (!System.IO.File.Exists(page.FullPath) || !page.File.ChangedOnDisk(page.FullPath)) continue;
                 if (!page.Modified || MessageBox.Show(this, $"«{page.Relative}» ha cambiado en disco. ¿Recargarlo y perder lo que has escrito?",
                         Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes)
-                    Try(page.Reload);
+                    if (Try(page.Reload) && page.Comparing) await ShowDiffAsync(page); // las filas de antes ya no valen
             }
             await RefreshAsync();
         }
@@ -535,12 +543,43 @@ public sealed class WorkspaceForm : ThemedForm
             var result = await _work.CompareWithHeadAsync(_files.FirstOrDefault(f => f.Path == page.Relative), page.Relative);
             if (page.IsDisposed) return;
             page.ShowCompare(true);
+            // Para recuperar bloques del último commit hacen falta los dos textos enteros.
+            var head = await _work.HeadFileAsync(_files.FirstOrDefault(f => f.Path == page.Relative), page.Relative);
+            page.Head = head is { ReadOnlyReason: null } && page.File.ReadOnlyReason is null && result.Rows.Count > 0 ? head : null;
+            if (page.Head is not null) result = await TextMerge.DiffAsync(_git, page.Head.Text, page.Editor.Text);
+            if (page.IsDisposed) return;
+            page.Compare.AllowCopy(page.Head is not null, false);
             page.Compare.SetRows(result.Rows);
             _findBar.Visible = false;
-            _status.Text = result.Note.Length > 0 ? result.Note : "Izquierda: último commit. Derecha: tu archivo.";
+            _status.Text = result.Note.Length > 0 ? result.Note
+                : page.Head is null ? "Izquierda: último commit. Derecha: tu archivo."
+                : "Izquierda: último commit. Derecha: tu archivo. ▶ (o Alt+→) recupera un bloque del commit; Ctrl+Z deshace y Ctrl+S guarda.";
         }
         catch (Exception ex) { Warn("No se pudo comparar:\n" + ex.Message); }
         UpdateButtons();
+    }
+
+    /// <summary>Deja un bloque como estaba en el último commit. Se hace en el editor: se puede deshacer y falta guardar.</summary>
+    private async Task RestoreBlockAsync(DocumentPage page, int first, int last)
+    {
+        if (page.Head is null) return;
+        page.Editor.Text = TextMerge.CopyBlock(page.Head.Text, page.Editor.Text, page.Compare.Rows, first, last, toRight: true);
+        await RecompareAsync(page);
+    }
+
+    private async Task RecompareAsync(DocumentPage page)
+    {
+        if (page.Head is null) return;
+        page.Compare.AllowCopy(false, false); // hasta que las filas correspondan a lo que hay
+        try
+        {
+            var result = await TextMerge.DiffAsync(_git, page.Head.Text, page.Editor.Text);
+            if (page.IsDisposed) return;
+            page.Compare.SetRows(result.Rows, keepPlace: true);
+            page.Compare.AllowCopy(true, false);
+            _status.Text = page.Modified ? "Sin guardar: Ctrl+S guarda y Ctrl+Z deshace." : result.Note;
+        }
+        catch (Exception ex) { Warn("No se pudo comparar:\n" + ex.Message); }
     }
 
     // ── Cambios y commit ─────────────────────────────────────────────────────────

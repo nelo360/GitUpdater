@@ -13,6 +13,7 @@ subir y te deja subirlos, con un resumen de todo lo que ha pasado.
 - **El estado de un vistazo:** filas con color, commits por subir y por bajar, cambios sin guardar, último pull y push.
 - **Git del día a día:** commit, historial, ramas y tags, stash, clonar, crear repositorios y cambiar el remoto.
 - **Explorador y editor** de cada repositorio: editar archivos, revisar los cambios, hacer commit (archivos enteros o por bloques), subir y buscar, sin salir de la aplicación (versión completa).
+- **Pasar cambios** de un lado a otro en la comparación y guardar el resultado.
 - **Comparar** archivos y carpetas lado a lado, y ver cualquier diff en dos columnas (versión completa).
 - **Sin molestar:** icono en la bandeja, inicio con Windows, notificaciones y aviso al apagar si quedan commits sin subir.
 - **Temas:** claro, oscuro, consola, Nord, Solarized claro, medianoche o automático según Windows.

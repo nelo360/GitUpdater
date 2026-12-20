@@ -443,6 +443,19 @@ static class UiSnapshots
             var left = Log("status", "--porcelain");
             Console.WriteLine($"Explorador -> commit con archivos enteros: {whole}; solo el bloque elegido: {oneBlock}; queda pendiente el otro: {left == "M lista.txt"}; mensaje vaciado: {Field<TextBox>("_message").Text.Length == 0}");
 
+            // Recuperar del último commit un bloque, desde la comparación
+            page.ShowCompare(false);
+            var lines = Path.Combine(work, "lista.txt");
+            var list = explorer.OpenFile("lista.txt")!;
+            Wait(explorer.CompareCurrentAsync());
+            var row = list.Compare.Rows.ToList().FindIndex(r => r.Kind != DiffKind.Same);
+            var onDisk = File.ReadAllText(lines);
+            Wait((Task)Call("RestoreBlockAsync", list, row, row)!);
+            var restored = list.Modified && !list.Editor.Text.Contains("35 cambiada") && File.ReadAllText(lines) == onDisk && list.Compare.Rows.All(r => r.Kind == DiffKind.Same);
+            Call("Save", list);
+            Console.WriteLine($"Explorador -> recupera un bloque del commit: {restored}; y se guarda: {!File.ReadAllText(lines).Contains("35 cambiada")}");
+            Wait((Task)Call("RefreshAsync")!);
+
             // Otro programa cambia un archivo abierto y sin modificar: se recarga solo.
             File.AppendAllText(path, "// añadido fuera\r\n");
             Wait((Task)Call("CheckDiskAsync")!);
@@ -545,6 +558,39 @@ static class UiSnapshots
             Pump();
             Save(files, Path.Combine(outDir, "43-comparar-archivos.png"));
         }
+        // Pasar bloques de un lado a otro, deshacer y guardar
+        {
+            WindowsFormsSynchronizationContext.AutoInstall = false;
+            SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+            var a = Path.Combine(data, "pasar-izq.txt");
+            var b = Path.Combine(data, "pasar-der.txt");
+            var one = "uno\r\ndos\r\ntres\r\ncuatro\r\ncinco\r\n";
+            var other = "uno\r\nDOS\r\ntres\r\ncuatro\r\nCINCO\r\n";
+            File.WriteAllText(a, one);
+            File.WriteAllText(b, other);
+            using var files = new CompareFilesForm(runner, a, b);
+            const System.Reflection.BindingFlags hidden = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var view = (SideBySideView)typeof(CompareFilesForm).GetField("_view", hidden)!.GetValue(files)!;
+            void Act(string name) { typeof(CompareFilesForm).GetMethod(name, hidden)!.Invoke(files, null); Done(); }
+            void Done() { while (files.Loading == Task.CompletedTask || !files.Loading.IsCompleted) { Application.DoEvents(); Thread.Sleep(10); } Pump(); }
+            Show(files);
+            Done();
+            view.Jump(1);
+            view.CopyCurrent(toRight: true);
+            Done();
+            var pending = view.Rows.Count(r => r.Kind != DiffKind.Same) == 1 && File.ReadAllText(b) == other;
+            Save(files, Path.Combine(outDir, "54-comparar-pasar.png"));
+            Act("Undo");
+            var undone = view.Rows.Count(r => r.Kind != DiffKind.Same) == 2;
+            view.Jump(-1);
+            view.CopyCurrent(toRight: false); // ahora de derecha a izquierda, el primer bloque
+            Done();
+            Act("Save");
+            Console.WriteLine($"Comparar -> pasa un bloque sin guardar solo: {pending}; deshace: {undone}; guarda el lado cambiado: {File.ReadAllText(a) == "uno\r\nDOS\r\ntres\r\ncuatro\r\ncinco\r\n" && File.ReadAllText(b) == other}");
+            SynchronizationContext.SetSynchronizationContext(null);
+            WindowsFormsSynchronizationContext.AutoInstall = true;
+        }
+
         using (var folders = new CompareFoldersForm(runner, Path.Combine(cmp, "izq"), Path.Combine(cmp, "der")))
         {
             Show(folders);

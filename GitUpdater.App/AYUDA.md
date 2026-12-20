@@ -61,7 +61,9 @@ Un repositorio puede tener más de un remoto (por ejemplo, GitLab y GitHub). La 
 
 ## Comparar archivos y carpetas
 
-Solo en la versión completa. **Herramientas > Comparar archivos o carpetas…** pone dos archivos lado a lado, o enseña en árbol qué cambia entre dos carpetas (doble clic en un archivo para compararlo). **F8** salta a la diferencia siguiente y **Mayús+F8** a la anterior; con clic (y Mayús+clic) se eligen líneas y **Ctrl+C** las copia. Es de solo lectura.
+Solo en la versión completa. **Herramientas > Comparar archivos o carpetas…** pone dos archivos lado a lado, o enseña en árbol qué cambia entre dos carpetas (doble clic en un archivo para compararlo). **F8** salta a la diferencia siguiente y **Mayús+F8** a la anterior; con clic (y Mayús+clic) se eligen líneas y **Ctrl+C** las copia.
+
+**Pasar cambios de un lado a otro:** en la franja central, **▶** lleva el bloque de la izquierda a la derecha y **◀** al revés (también con los botones **Pasar**, el botón derecho o **Alt+→** y **Alt+←**). Nada se escribe en disco hasta **Guardar** (**Ctrl+S**), que respeta la codificación y los finales de línea; **Ctrl+Z** deshace. Los archivos binarios o muy grandes, y los que solo están en un lado, no se pueden modificar.
 
 En las ventanas de commit, cambios sin guardar y stash, la casilla **Lado a lado** muestra el mismo diff en dos columnas.
 
@@ -70,7 +72,7 @@ En las ventanas de commit, cambios sin guardar y stash, la casilla **Lado a lado
 Solo en la versión completa. Botón derecho sobre un repositorio > **Abrir en el explorador (editar y commit)**. Tiene el árbol de archivos a la izquierda (con **N** nuevo, **M** modificado, **D** borrado, **!** conflicto) y el editor a la derecha.
 
 - **Editar:** **Ctrl+S** guarda respetando la codificación y los finales de línea del archivo. **Ctrl+F** busca y reemplaza, **Ctrl+W** cierra el archivo. Los binarios y los archivos de más de 10 MB no se pueden editar. Si otro programa cambia un archivo abierto, se recarga (preguntando si tenías cambios).
-- **Comparar:** **Ctrl+D** pone el archivo junto a como estaba en el último commit (antes lo guarda). **Comparar otros…** compara dos archivos o carpetas cualesquiera.
+- **Comparar:** **Ctrl+D** pone el archivo junto a como estaba en el último commit (antes lo guarda); la flecha **▶** recupera un bloque del commit en tu archivo, que queda pendiente de guardar. **Comparar otros…** compara dos archivos o carpetas cualesquiera.
 - **Archivos:** con el botón derecho en el árbol se crean, renombran o mueven a la papelera.
 - **Cambios:** marca lo que entra, escribe el mensaje y pulsa **Commit** o **Commit y subir**. Doble clic en un cambio lo compara. **Bloques…** permite incluir solo una parte de un archivo. **Descartar…** quita los cambios y los deja guardados en el stash.
 - **Buscar** (**Ctrl+Mayús+F**): busca un texto en todos los archivos del repositorio; doble clic abre la línea.

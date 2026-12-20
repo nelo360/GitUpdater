@@ -3,23 +3,51 @@ using GitUpdater.Core;
 
 namespace GitUpdater.App;
 
-/// <summary>Dos archivos lado a lado, de solo lectura.</summary>
+/// <summary>Dos archivos lado a lado. Los bloques distintos se pueden pasar de un lado a otro y guardar.</summary>
 public sealed class CompareFilesForm : ThemedForm
 {
+    private sealed class Pane
+    {
+        public string? Path;
+        public TextFile? File;
+        public string Text = "";
+        public readonly Label Name = new() { Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false };
+
+        public bool Editable => File is { ReadOnlyReason: null };
+        public bool Modified => File is not null && Text != File.Text;
+
+        public void Load()
+        {
+            try { File = Path is null ? null : TextFile.Load(Path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { File = null; }
+            Text = File?.Text ?? "";
+        }
+
+        public void Title() => Name.Text = (Modified ? "● " : "") + (Path ?? "(no existe)");
+    }
+
     private readonly GitRunner _git;
-    private readonly string? _left, _right;
+    private readonly Pane _left, _right;
     private readonly SideBySideView _view = new();
     private readonly Label _status = new() { AutoSize = true, Margin = new Padding(12, 8, 0, 0), UseMnemonic = false };
     private readonly CheckBox _spaces = new() { Text = "Ignorar espacios", AutoSize = true, Margin = new Padding(12, 7, 0, 0) };
+    private readonly Button _toRight = DialogKit.Btn("Pasar ▶");
+    private readonly Button _toLeft = DialogKit.Btn("◀ Pasar");
+    private readonly Button _undo = DialogKit.Btn("Deshacer");
+    private readonly Button _save = DialogKit.Btn("Guardar");
+    private readonly Stack<(Pane Side, string Text)> _history = new();
 
     /// <summary>Termina cuando se ha cargado la comparación.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
 
+    /// <summary>Se ha guardado alguno de los dos archivos.</summary>
+    public bool Saved { get; private set; }
+
     public CompareFilesForm(GitRunner git, string? left, string? right)
     {
         _git = git;
-        _left = left;
-        _right = right;
+        _left = new Pane { Path = left };
+        _right = new Pane { Path = right };
         Text = "Comparar archivos — " + Path.GetFileName(right ?? left);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
@@ -36,34 +64,129 @@ public sealed class CompareFilesForm : ThemedForm
         var next = DialogKit.Btn("▼ Siguiente");
         previous.Click += (_, _) => _view.Jump(-1);
         next.Click += (_, _) => _view.Jump(1);
+        _toRight.Click += (_, _) => _view.CopyCurrent(true);
+        _toLeft.Click += (_, _) => _view.CopyCurrent(false);
+        _undo.Click += (_, _) => Undo();
+        _save.Click += (_, _) => Save();
         var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 4) };
-        bar.Controls.AddRange(new Control[] { previous, next, _spaces, _status });
+        bar.Controls.AddRange(new Control[] { previous, next, _toRight, _toLeft, _undo, _save, _spaces, _status });
 
         var names = new TableLayoutPanel { Dock = DockStyle.Top, Height = 22, ColumnCount = 2, Padding = new Padding(4, 0, 4, 0) };
         names.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         names.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
-        foreach (var path in new[] { left, right })
-            names.Controls.Add(new Label { Text = path ?? "(no existe)", Dock = DockStyle.Fill, AutoEllipsis = true, UseMnemonic = false });
+        foreach (var pane in new[] { _left, _right })
+        {
+            names.Controls.Add(pane.Name);
+            pane.Title();
+        }
 
         Controls.Add(_view);
         Controls.Add(names);
         Controls.Add(bar);
-        _spaces.CheckedChanged += (_, _) => Loading = LoadAsync();
-        Shown += (_, _) => { _view.Focus(); Loading = LoadAsync(); };
+        _view.CopyRequested += (first, last, toRight) => Loading = CopyAsync(first, last, toRight);
+        _spaces.CheckedChanged += (_, _) => Loading = CompareAsync(keepPlace: false);
+        Shown += (_, _) => { _view.Focus(); Reload(); };
+        FormClosing += (_, e) => e.Cancel = !ConfirmClose();
+        UpdateButtons();
     }
 
-    private async Task LoadAsync()
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
+        if (keyData == (Keys.Control | Keys.S)) { Save(); return true; }
+        if (keyData == (Keys.Control | Keys.Z)) { Undo(); return true; }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void Reload()
+    {
+        _left.Load();
+        _right.Load();
+        _history.Clear();
+        Loading = CompareAsync(keepPlace: false);
+    }
+
+    private async Task CompareAsync(bool keepPlace)
+    {
+        _view.AllowCopy(false, false); // hasta que las filas correspondan a lo que hay
         _status.Text = "Comparando…";
+        _left.Title();
+        _right.Title();
+        UpdateButtons();
         try
         {
-            var result = await TextDiff.FilesAsync(_git, _left, _right, _spaces.Checked);
+            // Con cambios sin guardar, o si no son UTF-8, se comparan los textos que hay en memoria.
+            var memory = _left.Editable && _right.Editable
+                && (_left.Modified || _right.Modified || _left.File!.Encoding.CodePage != 65001 || _right.File!.Encoding.CodePage != 65001);
+            var result = memory
+                ? await TextMerge.DiffAsync(_git, _left.Text, _right.Text, _spaces.Checked)
+                : await TextDiff.FilesAsync(_git, _left.Path, _right.Path, _spaces.Checked);
             if (IsDisposed) return;
-            _view.SetRows(result.Rows);
+            _view.SetRows(result.Rows, keepPlace);
             var changed = result.Rows.Count(r => r.Kind != DiffKind.Same);
+            var both = _left.Editable && _right.Editable && changed > 0;
+            _view.AllowCopy(both, both);
             _status.Text = result.Note.Length > 0 ? result.Note : $"{changed} línea(s) distintas · F8 salta a la siguiente";
         }
         catch (Exception ex) { if (!IsDisposed) _status.Text = "No se pudieron comparar: " + ex.Message; }
+        if (!IsDisposed) UpdateButtons();
+    }
+
+    private Task CopyAsync(int first, int last, bool toRight)
+    {
+        // Si otro programa ha cambiado un archivo, las filas ya no valen.
+        if (!_left.Modified && !_right.Modified && (_left.File!.ChangedOnDisk(_left.Path!) || _right.File!.ChangedOnDisk(_right.Path!)))
+        {
+            Reload();
+            return Loading;
+        }
+        var (from, to) = toRight ? (_left, _right) : (_right, _left);
+        _history.Push((to, to.Text));
+        to.Text = TextMerge.CopyBlock(from.Text, to.Text, _view.Rows, first, last, toRight);
+        return CompareAsync(keepPlace: true);
+    }
+
+    private void Undo()
+    {
+        if (!Loading.IsCompleted || !_history.TryPop(out var last)) return;
+        last.Side.Text = last.Text;
+        Loading = CompareAsync(keepPlace: true);
+    }
+
+    private void UpdateButtons()
+    {
+        var both = _left.Editable && _right.Editable;
+        _toRight.Enabled = _toLeft.Enabled = both && _view.Rows.Any(r => r.Kind != DiffKind.Same);
+        _undo.Enabled = _history.Count > 0;
+        _save.Enabled = _left.Modified || _right.Modified;
+    }
+
+    /// <summary>Guarda los lados modificados, respetando su codificación.</summary>
+    private bool Save()
+    {
+        foreach (var pane in new[] { _left, _right }.Where(p => p.Modified))
+        {
+            if (pane.File!.ChangedOnDisk(pane.Path!) && MessageBox.Show(this, $"«{pane.Path}» ha cambiado en disco desde que lo abriste. ¿Sobrescribirlo?",
+                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+            try
+            {
+                pane.File = pane.File.Save(pane.Path!, pane.Text);
+                pane.Text = pane.File.Text;
+                Saved = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { DialogKit.Warn(this, "No se pudo guardar:\n" + ex.Message); return false; }
+        }
+        _history.Clear();
+        Loading = CompareAsync(keepPlace: true);
+        return true;
+    }
+
+    private bool ConfirmClose()
+    {
+        var dirty = new[] { _left, _right }.Where(p => p.Modified).Select(p => p.Path).ToList();
+        if (dirty.Count == 0) return true;
+        var answer = MessageBox.Show(this, "Hay cambios sin guardar en:\n\n" + string.Join("\n", dirty) + "\n\n¿Guardarlos?",
+            Text, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+        return answer == DialogResult.No || (answer == DialogResult.Yes && Save());
     }
 }
 
@@ -171,7 +294,10 @@ public sealed class CompareFoldersForm : ThemedForm
         if (node.Tag is not FolderEntry { State: not EntryState.Unreadable } entry) return;
         var left = entry.State == EntryState.OnlyRight ? null : Path.Combine(_left, entry.Path);
         var right = entry.State == EntryState.OnlyLeft ? null : Path.Combine(_right, entry.Path);
-        new CompareFilesForm(_git, left, right).Show(this);
+        var view = new CompareFilesForm(_git, left, right);
+        // Si se ha guardado algo, el árbol ya no vale.
+        view.FormClosed += (_, _) => { if (view.Saved && !IsDisposed && Loading.IsCompleted) Loading = LoadAsync(); };
+        view.Show(this);
     }
 }
 

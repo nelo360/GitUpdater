@@ -70,5 +70,54 @@ static partial class Tests
         var hits = await w.SearchAsync("CAMBIO");
         Check("busca en todo el repositorio sin distinguir mayúsculas", hits.Count == 2 && hits.All(h => h.Path == "a.txt") && hits[0].Line == 2, $"{hits.Count}");
         Check("sin coincidencias no falla", (await w.SearchAsync("no-está-en-ningún-sitio")).Count == 0);
+
+        var head = await w.HeadFileAsync(Of("b.txt"), "b.txt");
+        Check("saca el archivo como está en el último commit", head is not null && head.Text == G(repo, "show", "HEAD:b.txt") + head.Text[head.Text.TrimEnd().Length..], head?.Text);
+        Check("lo que no está en el último commit no sale", await w.HeadFileAsync(null, "no-existe.txt") is null);
+
+        await CopyBlocksScenarios(git);
+    }
+
+    /// <summary>Copiar todos los bloques de un lado deja el otro igual, con los finales de línea del destino.</summary>
+    static async Task CopyBlocksScenarios(GitRunner git)
+    {
+        var random = new Random(7);
+        var failures = new List<string>();
+        for (var round = 0; round < 60; round++)
+        {
+            string Make(List<string> lines, string eol, bool final) => string.Join(eol, lines) + (final && lines.Count > 0 ? eol : "");
+            var a = Enumerable.Range(0, random.Next(0, 12)).Select(i => "linea " + i).ToList();
+            var b = a.ToList();
+            for (var n = random.Next(1, 5); n > 0; n--)
+                switch (random.Next(3))
+                {
+                    case 0: b.Insert(random.Next(b.Count + 1), "nueva " + n); break;
+                    case 1 when b.Count > 0: b.RemoveAt(random.Next(b.Count)); break;
+                    case 2 when b.Count > 0: b[random.Next(b.Count)] = "otra " + n; break;
+                }
+            var toRight = round % 2 == 0;
+            var source = Make(a, "\n", random.Next(4) > 0);
+            var target = Make(b, round % 3 == 0 ? "\r\n" : "\n", random.Next(4) > 0);
+            var original = target;
+            for (var steps = 0; steps < 20; steps++)
+            {
+                var diff = await TextMerge.DiffAsync(git, toRight ? source : target, toRight ? target : source);
+                var rows = diff.Rows.ToList();
+                var first = rows.FindIndex(r => r.Kind != DiffKind.Same);
+                if (first < 0) break;
+                var last = first;
+                while (last + 1 < rows.Count && rows[last + 1].Kind != DiffKind.Same) last++;
+                target = TextMerge.CopyBlock(source, target, rows, first, last, toRight);
+            }
+            // El salto del final no cuenta como diferencia al comparar.
+            if (target.Replace("\r\n", "\n").TrimEnd('\n') != source.TrimEnd('\n')) failures.Add($"{round}: [{source}] [{original}] -> [{target}]".Replace("\n", "\\n").Replace("\r", "\\r"));
+        }
+        Check("copiar todos los bloques iguala los dos textos (60 casos al azar)", failures.Count == 0, string.Join("  ||  ", failures.Take(3)));
+
+        const string left = "uno\r\ndos\r\ntres\r\ncuatro\r\ncinco\r\n", right = "uno\r\nDOS\r\ntres\r\ncuatro\r\nCINCO\r\n";
+        var two = (await TextMerge.DiffAsync(git, left, right)).Rows;
+        Check("copiar un bloque deja los demás como estaban",
+            TextMerge.CopyBlock(left, right, two, 1, 1, toRight: true) == "uno\r\ndos\r\ntres\r\ncuatro\r\nCINCO\r\n"
+            && TextMerge.CopyBlock(right, left, two, 4, 4, toRight: false) == "uno\r\ndos\r\ntres\r\ncuatro\r\nCINCO\r\n");
     }
 }

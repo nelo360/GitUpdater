@@ -14,6 +14,7 @@ pushed, and lets you push them, with a summary of everything that happened.
 - **Status at a glance:** colour-coded rows, commits to push and to pull, uncommitted changes, last pull and push.
 - **Everyday git:** commit, history, branches and tags, stash, clone, create repositories, change the remote.
 - **Explorer and editor** for each repository: edit files, review changes, commit (whole files or single hunks), push and search, without leaving the app (full version).
+- **Merge by blocks** in the comparison: copy a change from one side to the other and save.
 - **Compare** files and folders side by side, and view any diff in two columns (full version).
 - **Stays out of the way:** tray icon, start with Windows, notifications, warning before shutting down with unpushed commits.
 - **Themes:** light, dark, console, Nord, Solarized light, midnight, or follow Windows.
