@@ -27,6 +27,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 La columna **Repositorio** enseña el nombre de la carpeta; si dos se llaman igual, se añade la carpeta que los contiene. La ruta completa se quita o se pone en **Ver > Mostrar ruta**, y siempre está en el panel de abajo.
 
+Al **dejar el ratón** sobre el nombre, la ruta o la rama sale el servidor, el proyecto, si es público o privado y si conecta por HTTPS o SSH, sin tener que seleccionar nada. El panel de abajo enseña lo mismo del repositorio seleccionado.
+
 ## Acciones sobre un repositorio
 
 **Ayuda > Buscar actualizaciones de git y .NET** enseña las versiones instaladas y las últimas, y ofrece instalarlas. Además se mira una vez al día y avisa (se desactiva en **Ajustes > Cuándo ejecutar**).

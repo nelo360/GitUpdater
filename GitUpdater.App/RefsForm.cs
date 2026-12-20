@@ -258,22 +258,15 @@ public sealed class RefsForm : ThemedForm
         catch (Exception ex) { ActivityLog.Warning("información", ex.Message); }
     }
 
-    private string VisibilityOf(RemoteInfo remote) => remote.Protocol == "carpeta local" ? "" : _visibility.GetValueOrDefault(remote.Name) switch
-    {
-        Visibility.Public => "🌐 Público",
-        Visibility.Private => "🔒 Privado",
-        Visibility.Unknown => "visibilidad sin determinar",
-        _ => "comprobando…",
-    };
+    private string VisibilityOf(RemoteInfo remote) => RepoInfo.VisibilityLabel(remote, _visibility.GetValueOrDefault(remote.Name));
 
     private void ShowInfo()
     {
         if (_details is not { } d) return;
 
-        string Project(RemoteInfo r) => r.Web is { } web && Uri.TryCreate(web, UriKind.Absolute, out var uri) ? uri.AbsolutePath.Trim('/') : r.Url;
         static string Join(params string[] parts) => string.Join("  ·  ", parts.Where(p => p.Length > 0));
         _summary.Text = d.Remotes.Count == 0 ? "Sin remoto: este repositorio solo está en tu PC."
-            : Join(d.Remotes[0].Server, Project(d.Remotes[0]), VisibilityOf(d.Remotes[0]), d.Remotes[0].Protocol == "carpeta local" ? "" : d.Remotes[0].Protocol) +
+            : Join(d.Remotes[0].Server, d.Remotes[0].Project, VisibilityOf(d.Remotes[0]), d.Remotes[0].Protocol == "carpeta local" ? "" : d.Remotes[0].Protocol) +
               string.Concat(d.Remotes.Skip(1).Select(r => $"      también en {Join(r.Server, VisibilityOf(r))}"));
 
         var lines = new List<string>();

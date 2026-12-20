@@ -352,6 +352,7 @@ static class UiSnapshots
             Show(panel);
             for (var i = 0; i < 10; i++) Pump();
             Save(panel, Path.Combine(outDir, "32-panel-commits.png"));
+            Console.WriteLine("Cuadro flotante:\n" + panel.PeekText(controller.Results[0]));
             controller.Results.Clear();
             controller.Results.AddRange(saved);
         }

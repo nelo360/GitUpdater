@@ -41,6 +41,13 @@ public sealed class MainForm : ThemedForm
 
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly DataGridView _grid = new();
+    // Servidor, visibilidad y protocolo de cada remoto: se piden al elegir un repositorio o dejar el ratón encima.
+    private readonly Dictionary<string, List<RemoteInfo>?> _remoteInfo = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Visibility?> _seen = new();
+    private readonly ToolTip _peek = new();
+    private readonly System.Windows.Forms.Timer _peekDelay = new() { Interval = 450 };
+    private RepoResult? _hovered;
+    private bool _peeking;
     private readonly TextBox _detail = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Dock = DockStyle.Fill, BackColor = SystemColors.Window };
     private readonly Panel _detailPanel = new() { Dock = DockStyle.Bottom, Height = 150 };
     private readonly LinkLabel _changes = new() { Dock = DockStyle.Top, Height = 24, Padding = new Padding(4, 4, 4, 0), AutoEllipsis = true, UseMnemonic = false, Visible = false };
@@ -461,6 +468,26 @@ public sealed class MainForm : ThemedForm
                 _grid.Rows[e.RowIndex].Selected = true;
             }
         };
+        _grid.CellMouseEnter += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0 || _grid.Columns[e.ColumnIndex].Name is not (NameColumn or "Repo" or "Rama")) return;
+            // En estas columnas manda el cuadro propio, que también enseña la ruta entera.
+            _grid.ShowCellToolTips = false;
+            _hovered = _grid.Rows[e.RowIndex].Tag as RepoResult;
+            _peekDelay.Start();
+        };
+        _grid.CellMouseLeave += (_, _) => HidePeek();
+        _grid.CellMouseDown += (_, _) => HidePeek();
+        _grid.Scroll += (_, _) => HidePeek();
+        _peekDelay.Tick += (_, _) =>
+        {
+            _peekDelay.Stop();
+            if (_hovered is not { } over) return;
+            _peeking = true;
+            LoadRemotes(over.Path);
+            ShowPeek();
+        };
+        Disposed += (_, _) => { _peekDelay.Dispose(); _peek.Dispose(); };
         // Al agrandar la consola se respeta el detalle y queda sitio para algunas filas.
         _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detailPanel.Height + 150;
         Menus.Attach(_history, menu => { if (_history.SelectedItems.Count > 0) menu.Copy("Copiar el detalle", _historyDetail.Text); });
@@ -496,7 +523,7 @@ public sealed class MainForm : ThemedForm
         {
             if (Visible) await GitSetup.OfferInstallAsync(this, _c);
         };
-        _c.ResultsChanged += (_, _) => ReloadGrid();
+        _c.ResultsChanged += (_, _) => { ForgetRemotes(); ReloadGrid(); };
     }
 
     // ── Estado y datos ───────────────────────────────────────────────────────────
@@ -526,6 +553,7 @@ public sealed class MainForm : ThemedForm
     {
         _bar.Visible = false;
         SetRunningState(false);
+        ForgetRemotes();
         ReloadGrid();
         UpdateStatusText();
     }
@@ -552,6 +580,7 @@ public sealed class MainForm : ThemedForm
 
     private void ReloadGrid()
     {
+        HidePeek();
         var selected = SelectedAll().Select(r => r.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _grid.Rows.Clear();
         var pending = _c.Results.Count(r => r.CanPush);
@@ -601,9 +630,16 @@ public sealed class MainForm : ThemedForm
     private void ShowDetail()
     {
         var all = SelectedAll();
+        if (all.Count == 1) LoadRemotes(all[0].Path);
         ShowCommits(all.Count == 1 ? all[0] : null);
         _changes.Visible = all.Count == 1 && all[0].ChangedFiles.Count > 0;
         if (_changes.Visible) _changes.Text = $"⚠ Ver los cambios sin guardar ({all[0].ChangedFiles.Count})";
+        ShowDetailText();
+    }
+
+    private void ShowDetailText()
+    {
+        var all = SelectedAll();
         if (all.Count == 0) { _detail.Clear(); return; }
         if (all.Count > 1)
         {
@@ -616,19 +652,89 @@ public sealed class MainForm : ThemedForm
         if (r.Ahead > 0 || r.Behind > 0) lines.Add($"Por subir: {r.Ahead}   Por bajar: {r.Behind}");
         if (r.PulledAt is { } pulled) lines.Add($"Último pull con cambios: {pulled.ToString(DateFormat)}");
         if (r.PushedAt is { } sent) lines.Add($"Último push: {sent.ToString(DateFormat)}");
-        if (r.Remotes.Count < 2 && r.Servers.Count > 0) lines.Add("Remoto: " + string.Join(", ", r.Servers.Keys.Select(r.RemoteLabel)));
+        var info = _remoteInfo.GetValueOrDefault(r.Path);
+        if (r.Remotes.Count < 2)
+        {
+            if (info is { Count: > 0 }) lines.AddRange(info.Select(x => $"Remoto: {Describe(x)}"));
+            else if (r.Servers.Count > 0) lines.Add("Remoto: " + string.Join(", ", r.Servers.Keys.Select(r.RemoteLabel)));
+        }
         if (r.Remotes.Count > 1)
         {
             lines.Add("");
             lines.Add("Remotos:");
-            lines.AddRange(r.Remotes.Select(x => $"    {x.Name} en {RemoteUrl.Server(x.Url)}{(x.Primary ? " (se baja de él)" : "")}: {x.Summary}   {ActivityLog.Redact(x.Url)}"));
+            string Where(RemoteState x) => info?.FirstOrDefault(i => i.Name == x.Name) is { } known ? $"{x.Name}: {Describe(known)}" : $"{x.Name} en {RemoteUrl.Server(x.Url)}";
+            lines.AddRange(r.Remotes.Select(x => $"    {Where(x)}{(x.Primary ? " (se baja de él)" : "")}: {x.Summary}   {ActivityLog.Redact(x.Url)}"));
         }
         if (r.Detail.Length > 0) { lines.Add(""); lines.Add(r.Detail); }
         if (r.Notes.Any()) { lines.Add(""); lines.AddRange(r.Notes.Select(w => "⚠ " + w)); }
         if (r.ChangedFiles.Count > 0) lines.AddRange(r.ChangedFiles.Take(50).Select(f => "    " + f));
         if (r.ChangedFiles.Count > 50) lines.Add($"    … y {r.ChangedFiles.Count - 50} más");
         if (r.Status.IsProblem() || r.Status == RepoStatus.Skipped) { lines.Add(""); lines.Add("Comando sugerido:  " + r.SuggestedCommand); }
-        _detail.Text = string.Join(Environment.NewLine, lines.SelectMany(l => l.Split('\n')).Select(l => l.TrimEnd('\r')));
+        var text = string.Join(Environment.NewLine, lines.SelectMany(l => l.Split('\n')).Select(l => l.TrimEnd('\r')));
+        if (_detail.Text != text) _detail.Text = text; // si no, al llegar la visibilidad saltaría el desplazamiento
+    }
+
+    private string Describe(RemoteInfo remote) => RepoInfo.Describe(remote, _seen.GetValueOrDefault(remote.Url));
+
+    /// <summary>Lo que enseña el cuadro flotante de un repositorio.</summary>
+    public string PeekText(RepoResult r)
+    {
+        var lines = new List<string>();
+        if (_remoteInfo.GetValueOrDefault(r.Path) is not { } info) lines.Add("comprobando…");
+        else if (info.Count == 0) lines.Add("Sin remoto: solo está en tu PC");
+        else lines.AddRange(info.Select(x => (info.Count > 1 ? x.Name + ": " : "") + Describe(x)));
+        lines.Add(r.Path);
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    private void ShowPeek()
+    {
+        if (!_peeking || _hovered is not { } r) return;
+        var at = _grid.PointToClient(Cursor.Position);
+        _peek.Show(PeekText(r), _grid, at.X + 16, at.Y + 20, 20000);
+    }
+
+    private void HidePeek()
+    {
+        _peekDelay.Stop();
+        if (_peeking) _peek.Hide(_grid);
+        _peeking = false;
+        _hovered = null;
+        _grid.ShowCellToolTips = true;
+    }
+
+    /// <summary>Los remotos pueden haber cambiado; las respuestas «sin determinar» se vuelven a preguntar.</summary>
+    private void ForgetRemotes()
+    {
+        _remoteInfo.Clear();
+        foreach (var url in _seen.Where(s => s.Value == Visibility.Unknown).Select(s => s.Key).ToList()) _seen.Remove(url);
+    }
+
+    private async void LoadRemotes(string path)
+    {
+        if (_remoteInfo.ContainsKey(path) || _c.Git is not { } git || !Directory.Exists(path)) return;
+        _remoteInfo[path] = null;
+        void Refresh()
+        {
+            ShowDetailText();
+            ShowPeek();
+        }
+        try
+        {
+            var remotes = await RepoInfo.RemotesAsync(git, path);
+            if (IsDisposed) return;
+            _remoteInfo[path] = remotes;
+            Refresh();
+            foreach (var remote in remotes)
+            {
+                if (_seen.ContainsKey(remote.Url)) continue;
+                _seen[remote.Url] = null;
+                _seen[remote.Url] = await RepoInfo.VisibilityAsync(git, remote.Url);
+                if (IsDisposed) return;
+                Refresh();
+            }
+        }
+        catch (Exception ex) { ActivityLog.Warning("información", ex.Message); }
     }
 
     /// <summary>Los últimos commits del repositorio elegido, marcando los que faltan por subir y los recién bajados.</summary>

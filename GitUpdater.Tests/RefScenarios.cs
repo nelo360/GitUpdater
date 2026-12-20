@@ -67,6 +67,9 @@ static partial class Tests
         Check("información: commits, autores, fechas y LFS", d.Commits == 3 && d.Authors.Count == 1 && d.Authors[0].StartsWith("3\t")
             && d.First <= d.Last && d.First is not null && d.SizeBytes > 0 && d.Lfs && d.Submodules == 0, d.ToString());
 
+        Check("información: resumen de un remoto", RepoInfo.Describe(d.Remotes[0], Visibility.Private) == "GitLab · ana/info · 🔒 Privado · HTTPS"
+            && RepoInfo.Describe(d.Remotes[1], null) == "GitHub · ana/info · comprobando… · SSH", RepoInfo.Describe(d.Remotes[1], null));
+
         var requests = new System.Collections.Concurrent.ConcurrentBag<string>();
         var refs = System.Text.Encoding.ASCII.GetBytes("1111111111111111111111111111111111111111\trefs/heads/main\n");
         using var server = new ExtraScenarios.MiniHttp(request =>

@@ -6,7 +6,11 @@ using System.Text.RegularExpressions;
 namespace GitUpdater.Core;
 
 /// <summary>Un remoto, sin las credenciales que pudiera llevar su dirección.</summary>
-public sealed record RemoteInfo(string Name, string Url, string Server, string Protocol, string? Web, bool Primary);
+public sealed record RemoteInfo(string Name, string Url, string Server, string Protocol, string? Web, bool Primary)
+{
+    /// <summary>«usuario/proyecto», o la dirección entera si no tiene página web.</summary>
+    public string Project => Web is { } web && Uri.TryCreate(web, UriKind.Absolute, out var uri) ? uri.AbsolutePath.Trim('/') : Url;
+}
 
 /// <summary>Lo que se sabe de un repositorio sin preguntar a ningún servidor.</summary>
 public sealed record RepoDetails(List<RemoteInfo> Remotes, string DefaultBranch, int Commits, List<string> Authors,
@@ -20,9 +24,7 @@ public static class RepoInfo
     {
         Task<GitResult> Git(params string[] args) => git.RunAsync(repo, args, ct);
 
-        var remotes = new List<RemoteInfo>();
-        foreach (var (name, url) in await Remotes.ListAsync(git, repo, ct))
-            remotes.Add(new(name, WithoutCredentials(url), RemoteUrl.Server(url), Protocol(url), RemoteUrl.ToWebUrl(WithoutCredentials(url)), remotes.Count == 0));
+        var remotes = await RemotesAsync(git, repo, ct);
 
         var branch = "";
         if (remotes.Count > 0 && await Git("symbolic-ref", "--quiet", "--short", $"refs/remotes/{remotes[0].Name}/HEAD") is { Ok: true } head)
@@ -55,6 +57,30 @@ public static class RepoInfo
             (await Git("config", "--get", "user.name")).Text, (await Git("config", "--get", "user.email")).Text,
             (await Git("config", "--local", "--get", "user.email")).Ok);
     }
+
+    /// <summary>Los remotos, el primero el que se usa para bajar. No pregunta a ningún servidor.</summary>
+    public static async Task<List<RemoteInfo>> RemotesAsync(GitRunner git, string repo, CancellationToken ct = default)
+    {
+        var remotes = new List<RemoteInfo>();
+        foreach (var (name, url) in await Remotes.ListAsync(git, repo, ct))
+            remotes.Add(new(name, WithoutCredentials(url), RemoteUrl.Server(url), Protocol(url), RemoteUrl.ToWebUrl(WithoutCredentials(url)), remotes.Count == 0));
+        return remotes;
+    }
+
+    /// <summary>«🔒 Privado»… «null» es que aún se está preguntando; una carpeta local no tiene visibilidad.</summary>
+    public static string VisibilityLabel(RemoteInfo remote, Visibility? visibility) => remote.Protocol == "carpeta local" ? "" : visibility switch
+    {
+        Visibility.Public => "🌐 Público",
+        Visibility.Private => "🔒 Privado",
+        Visibility.Unknown => "visibilidad sin determinar",
+        _ => "comprobando…",
+    };
+
+    /// <summary>«GitLab · usuario/proyecto · 🔒 Privado · HTTPS».</summary>
+    public static string Describe(RemoteInfo remote, Visibility? visibility) => string.Join(" · ", new[]
+    {
+        remote.Server, remote.Project, VisibilityLabel(remote, visibility), remote.Protocol == "carpeta local" ? "" : remote.Protocol,
+    }.Where(p => p.Length > 0));
 
     public static string WithoutCredentials(string url) => Regex.Replace(url.Trim(), @"^(https?://)[^/@]*@", "$1", RegexOptions.IgnoreCase);
 
