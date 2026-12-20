@@ -69,7 +69,7 @@ En las ventanas de commit, cambios sin guardar y stash, la casilla **Lado a lado
 
 ## Explorador
 
-Solo en la versión completa. Botón derecho sobre un repositorio > **Abrir en el explorador (editar y commit)**. Tiene el árbol de archivos a la izquierda (con **N** nuevo, **M** modificado, **D** borrado, **!** conflicto) y el editor a la derecha.
+Solo en la versión completa. Botón derecho sobre un repositorio > **Abrir en el explorador (editar y commit)**, o **Herramientas > Explorador de archivos…** (abre el seleccionado en la lista o, si no hay, pide la carpeta). Tiene el árbol de archivos a la izquierda (con **N** nuevo, **M** modificado, **D** borrado, **!** conflicto) y el editor a la derecha.
 
 - **Ver:** un clic en un archivo (o en un cambio o un resultado de búsqueda) lo enseña a la derecha, en una pestaña que se reutiliza. Con **doble clic**, o al escribir en él, la pestaña se queda.
 - **Editar:** **Ctrl+S** guarda respetando la codificación y los finales de línea del archivo. **Ctrl+F** busca y reemplaza, **Ctrl+W** cierra el archivo. Los binarios y los archivos de más de 10 MB no se pueden editar. Si otro programa cambia un archivo abierto, se recarga (preguntando si tenías cambios).

@@ -419,6 +419,9 @@ public sealed class MainForm : ThemedForm
         var compare = new ToolStripMenuItem("Comparar archivos o carpetas…");
         compare.Click += (_, _) => OpenCompare();
         ((ToolStripMenuItem)_settings.OwnerItem!).DropDownItems.Insert(0, compare);
+        var files = new ToolStripMenuItem("Explorador de archivos…");
+        files.Click += (_, _) => OpenExplorer();
+        ((ToolStripMenuItem)_settings.OwnerItem!).DropDownItems.Insert(0, files);
         var self = new ToolStripMenuItem("Buscar actualizaciones de GitUpdater…");
         self.Click += (_, _) => OpenAppUpdate();
         var menu = (ToolStripMenuItem)_updates.OwnerItem!;
@@ -879,6 +882,17 @@ public sealed class MainForm : ThemedForm
     }
 
 #if FULL
+    /// <summary>El explorador del repositorio señalado en la lista; sin ninguno, del que se elija.</summary>
+    private void OpenExplorer()
+    {
+        if (Selected() is { } r) { OpenWorkspace(r.Path); return; }
+        using var pick = new FolderBrowserDialog { Description = "Elige la carpeta de un repositorio", UseDescriptionForTitle = true };
+        if (pick.ShowDialog(this) != DialogResult.OK) return;
+        var git = Path.Combine(pick.SelectedPath, ".git");
+        if (Directory.Exists(git) || File.Exists(git)) OpenWorkspace(pick.SelectedPath);
+        else MessageBox.Show(this, "Esa carpeta no es un repositorio de git.", Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
     private void OpenCompare()
     {
         using var pick = new CompareOpenDialog();

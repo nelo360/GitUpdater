@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- El explorador de archivos se abre también desde el menú Herramientas.
 - Los remotos indican en qué servidor están (GitHub, GitLab…), en la lista, el panel de abajo, al subir y al configurarlos.
 
 ## 0.2.0
