@@ -6,6 +6,10 @@ namespace GitUpdater.App;
 public sealed class MainForm : ThemedForm
 {
     private const string PullColumn = "Pull";
+    private const string NameColumn = "Nombre";
+    private readonly ToolStripMenuItem _miShowPath = new("Mostrar ruta") { CheckOnClick = true };
+    private Dictionary<string, string> _names = new();
+    private Font? _nameFont;
     private const string PushColumn = "Push";
     private const string DateFormat = "dd/MM/yyyy HH:mm";
 
@@ -96,7 +100,7 @@ public sealed class MainForm : ThemedForm
         menuBar.Items.AddRange(new ToolStripItem[]
         {
             Menu("&Repositorio", _newRepo, _clone, _explore),
-            Menu("&Ver", _consoleToggle, _logs, _news, new ToolStripSeparator(), _miOnlyAttention),
+            Menu("&Ver", _consoleToggle, _logs, _news, new ToolStripSeparator(), _miOnlyAttention, _miShowPath),
             Menu("&Herramientas", _settings),
             Menu("A&yuda", _help, _updates, new ToolStripSeparator(), _about),
         });
@@ -209,7 +213,7 @@ public sealed class MainForm : ThemedForm
 
         var center = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 160, MinimumWidth = 160 });
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Repositorio", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Ruta", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subir", HeaderText = "Por subir", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits locales que el servidor aún no tiene" } });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Bajar", HeaderText = "Por bajar", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits del servidor que aún no tienes" } });
@@ -219,10 +223,17 @@ public sealed class MainForm : ThemedForm
 
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = PushColumn, HeaderText = "Último push", Width = 120, DisplayIndex = _grid.Columns[PullColumn]!.Index + 1, HeaderCell = { ToolTipText = "Fecha del último push hecho desde este equipo" } });
 
+        // Solo el nombre de la carpeta, delante de la ruta.
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = NameColumn, HeaderText = "Repositorio", Width = 180, DisplayIndex = _grid.Columns["Repo"]!.Index });
+        _grid.Columns["Repo"]!.Visible = _miShowPath.Checked = _c.Settings.ShowPath;
+
         // Las columnas se reordenan arrastrando la cabecera, y el orden se recuerda.
         _grid.AllowUserToOrderColumns = true;
         var position = 0;
-        foreach (var name in _c.Settings.ColumnOrder)
+        var saved = _c.Settings.ColumnOrder.ToList();
+        // Un orden guardado antes de que existiera el nombre lo dejaría al final: va delante de la ruta.
+        if (saved.Count > 0 && !saved.Contains(NameColumn) && saved.IndexOf("Repo") is var at and >= 0) saved.Insert(at, NameColumn);
+        foreach (var name in saved)
             if (_grid.Columns[name] is { } column) column.DisplayIndex = position++;
         _grid.ColumnDisplayIndexChanged += (_, _) =>
             _c.SaveColumnOrder(_grid.Columns.Cast<DataGridViewColumn>().OrderBy(c => c.DisplayIndex).Select(c => c.Name).ToList());
@@ -418,6 +429,12 @@ public sealed class MainForm : ThemedForm
         // La casilla de la lista y la opción del menú son el mismo filtro.
         _onlyAttention.CheckedChanged += (_, _) => { _miOnlyAttention.Checked = _onlyAttention.Checked; ReloadGrid(); };
         _miOnlyAttention.CheckedChanged += (_, _) => _onlyAttention.Checked = _miOnlyAttention.Checked;
+        _miShowPath.CheckedChanged += (_, _) =>
+        {
+            _grid.Columns["Repo"]!.Visible = _miShowPath.Checked;
+            _c.SaveShowPath(_miShowPath.Checked);
+            ReloadGrid();
+        };
         _search.TextChanged += (_, _) => ReloadGrid();
         _search.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) { _search.Clear(); e.SuppressKeyPress = true; } };
 
@@ -530,7 +547,9 @@ public sealed class MainForm : ThemedForm
         _grid.Rows.Clear();
         var pending = _c.Results.Count(r => r.CanPush);
         _pushAll.Text = pending > 0 ? $"Subir pendientes ({pending})…" : "Subir pendientes…";
-        foreach (var r in _c.Results.Where(Passes).OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase)) AddRow(r);
+        _names = RepoNames.Of(_c.Results.Select(r => r.Path));
+        // Sin la ruta a la vista, el orden que se entiende es el de los nombres.
+        foreach (var r in _c.Results.Where(Passes).OrderBy(r => _miShowPath.Checked ? r.Path : _names[r.Path], StringComparer.OrdinalIgnoreCase)) AddRow(r);
 
         foreach (DataGridViewRow row in _grid.Rows)
             row.Selected = selected.Contains(((RepoResult)row.Tag!).Path);
@@ -545,9 +564,11 @@ public sealed class MainForm : ThemedForm
             r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
-            r.PushedAt?.ToString(DateFormat) ?? ""); // añadida al final; en pantalla va junto a «Último pull»
+            r.PushedAt?.ToString(DateFormat) ?? "", // añadida al final; en pantalla va junto a «Último pull»
+            _names.GetValueOrDefault(r.Path) ?? RepoNames.Of(new[] { r.Path })[r.Path]); // durante una ejecución aún no está
         var row = _grid.Rows[i];
         row.Tag = r;
+        row.Cells[NameColumn].Style.Font = _nameFont ??= new Font(_grid.Font, FontStyle.Bold);
         if (_c.Settings.ColorRows)
         {
             var color = ColorTranslator.FromHtml(RowColors.Of(_c.Settings.ColorsOf(Theming.Current.Key), RowColors.KeyFor(r), Theming.Current));

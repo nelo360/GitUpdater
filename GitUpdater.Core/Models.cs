@@ -103,6 +103,19 @@ public sealed class RepoResult
     public string ListLabel => ChangedFiles.Count > 0 ? $"{StateLabel} · {ChangedFiles.Count} sin guardar" : StateLabel;
 }
 
+public static class RepoNames
+{
+    /// <summary>El nombre de la carpeta de cada repositorio; si dos se llaman igual, con la carpeta que lo contiene.</summary>
+    public static Dictionary<string, string> Of(IEnumerable<string> paths)
+    {
+        static string Leaf(string path) => Path.GetFileName(path.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : path;
+        var all = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var repeated = all.GroupBy(Leaf, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return all.ToDictionary(p => p, p => repeated.Contains(Leaf(p)) && Path.GetDirectoryName(p.TrimEnd('\\', '/')) is { Length: > 0 } parent
+            ? $"{Leaf(p)} ({Leaf(parent)})" : Leaf(p), StringComparer.OrdinalIgnoreCase);
+    }
+}
+
 public static class RepoFilter
 {
     /// <summary>Cada palabra buscada tiene que estar en la ruta o en la rama.</summary>

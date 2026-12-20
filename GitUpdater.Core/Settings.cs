@@ -118,8 +118,12 @@ public sealed class AppSettings
     /// <summary>A qué remotos se sube en los repositorios con varios («ruta|remoto» → sí o no).</summary>
     public Dictionary<string, bool> PushRemotes { get; set; } = new();
 
+    /// <summary>Enseñar la columna con la ruta completa, además del nombre.</summary>
+    public bool ShowPath { get; set; } = true;
+
     public AppSettings Clone() => new()
     {
+        ShowPath = ShowPath,
         PushRemotes = new Dictionary<string, bool>(PushRemotes),
         ConsoleVisible = ConsoleVisible,
         ConsoleDetail = ConsoleDetail,

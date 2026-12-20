@@ -5,6 +5,10 @@ static partial class Tests
     static async Task MultiRemoteScenarios(GitRunner git)
     {
         Console.WriteLine("\nVarios remotos");
+        var names = RepoNames.Of(new[] { @"C:\a\uno", @"C:\clientes\web", @"C:\personal\web\" });
+        Check("el nombre es el de la carpeta, y si se repite se añade la que lo contiene",
+            names.Values.SequenceEqual(new[] { "uno", "web (clientes)", "web (personal)" }), string.Join(", ", names.Values));
+
         var settings = new AppSettings();
         var updater = new RepoUpdater(git, settings);
         var setup = new RepoSetup(git);

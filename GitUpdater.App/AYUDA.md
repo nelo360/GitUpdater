@@ -23,6 +23,10 @@ Allí se elige también el **tema**: Claro, Oscuro, Consola, Nord, Solarized cla
 
 Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista para subirlos; puedes cancelar.
 
+## La lista
+
+La columna **Repositorio** enseña el nombre de la carpeta; si dos se llaman igual, se añade la carpeta que los contiene. La ruta completa se quita o se pone en **Ver > Mostrar ruta**, y siempre está en el panel de abajo.
+
 ## Acciones sobre un repositorio
 
 **Ayuda > Buscar actualizaciones de git y .NET** enseña las versiones instaladas y las últimas, y ofrece instalarlas. Además se mira una vez al día y avisa (se desactiva en **Ajustes > Cuándo ejecutar**).

@@ -92,6 +92,13 @@ public sealed class AppController
         SettingsStore.Save(Settings);
     }
 
+    public void SaveShowPath(bool show)
+    {
+        if (Settings.ShowPath == show) return;
+        Settings.ShowPath = show;
+        SettingsStore.Save(Settings);
+    }
+
     public void SaveColumnOrder(List<string> order)
     {
         if (Settings.ColumnOrder.SequenceEqual(order)) return;
@@ -118,6 +125,7 @@ public sealed class AppController
         settings.ConsoleVisible = Settings.ConsoleVisible; // la consola se maneja desde su propio botón
         settings.ConsoleDetail = Settings.ConsoleDetail;
         settings.CommitMessageHeight = Settings.CommitMessageHeight;
+        settings.ShowPath = Settings.ShowPath; // se cambia en el menú Ver
         settings.PushRemotes = Settings.PushRemotes; // se eligen al subir
         settings.Normalize();
         SettingsStore.Save(settings);
