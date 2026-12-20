@@ -31,7 +31,7 @@ public sealed class TagForm : ThemedForm
     {
         _git = git;
         _ref = tag;
-        Text = $"Tag {tag.TagName} — {Shell.Shorten(tag.ExploredUrl ?? tag.Repo)}";
+        Text = $"Tag {tag.TagName} — {tag.ExploredUrl ?? Shell.Name(tag.Repo)}";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;

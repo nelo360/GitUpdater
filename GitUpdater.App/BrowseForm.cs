@@ -41,7 +41,7 @@ public sealed class BrowseForm : ThemedForm
     public BrowseForm(RepoBrowser repo)
     {
         _repo = repo;
-        var name = repo.Url ?? Shell.Shorten(repo.Folder);
+        var name = repo.Url ?? Shell.Name(repo.Folder);
         Text = $"{name} — Historial y README";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;

@@ -553,6 +553,7 @@ public sealed class MainForm : ThemedForm
         var pending = _c.Results.Count(r => r.CanPush);
         _pushAll.Text = pending > 0 ? $"Subir pendientes ({pending})…" : "Subir pendientes…";
         _names = RepoNames.Of(_c.Results.Select(r => r.Path));
+        Shell.KnowRepos(_c.Results.Select(r => r.Path));
         // Sin la ruta a la vista, el orden que se entiende es el de los nombres.
         foreach (var r in _c.Results.Where(Passes).OrderBy(r => _miShowPath.Checked ? r.Path : _names[r.Path], StringComparer.OrdinalIgnoreCase)) AddRow(r);
 
@@ -566,7 +567,7 @@ public sealed class MainForm : ThemedForm
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
         var i = _grid.Rows.Add(
-            r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
+            r.ListLabel, Shell.Name(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {r.Remotes.Count} remotos" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
             r.PushedAt?.ToString(DateFormat) ?? "", // añadida al final; en pantalla va junto a «Último pull»
@@ -687,7 +688,7 @@ public sealed class MainForm : ThemedForm
     {
         var paths = SelectedAll().Select(r => r.Path).ToList();
         if (paths.Count == 0) return;
-        var title = paths.Count == 1 ? $"{verb} {Shell.Shorten(paths[0])}" : $"{verb} {paths.Count} repositorios";
+        var title = paths.Count == 1 ? $"{verb} {Shell.Name(paths[0])}" : $"{verb} {paths.Count} repositorios";
         await RunActionAsync(title, async ct =>
         {
             var lines = new List<string>();
@@ -699,7 +700,7 @@ public sealed class MainForm : ThemedForm
                 if (fresh is null) return new ActionOutcome(false, "No se encuentra git.");
                 if (fresh.Status.IsProblem()) problems++;
                 var line = $"{fresh.Status.Label()}. {fresh.Detail}".Trim();
-                lines.Add(paths.Count == 1 ? line : $"{Shell.Shorten(path)}: {line}");
+                lines.Add(paths.Count == 1 ? line : $"{Shell.Name(path)}: {line}");
             }
             if (paths.Count > 1) lines.Insert(0, $"{paths.Count} revisados, {problems} con problemas.");
             return new ActionOutcome(problems == 0, string.Join("\n", lines));
@@ -736,7 +737,7 @@ public sealed class MainForm : ThemedForm
             (r.Detail.Length > 0 ? "Motivo del bloqueo:\n" + r.Detail + "\n\n" : "") + "¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync($"Guardar cambios, pull y devolverlos ({Shell.Shorten(r.Path)})", ct => _c.StashAndPullAsync(r.Path, ct));
+        await RunActionAsync($"Guardar cambios, pull y devolverlos ({Shell.Name(r.Path)})", ct => _c.StashAndPullAsync(r.Path, ct));
     }
 
     private async Task MergeAsync(RepoResult r)
@@ -746,7 +747,7 @@ public sealed class MainForm : ThemedForm
             "Se creará un commit de fusión. Antes se ha comprobado que no hay conflictos.\n\n¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync($"Fusionar con el remoto ({Shell.Shorten(r.Path)})", ct => _c.MergeAsync(r.Path, ct));
+        await RunActionAsync($"Fusionar con el remoto ({Shell.Name(r.Path)})", ct => _c.MergeAsync(r.Path, ct));
     }
 
     private async Task ChooseBranchAsync(RepoResult r)
@@ -765,7 +766,7 @@ public sealed class MainForm : ThemedForm
         using var dlg = new BranchDialog(r.Path, r.Branch, prune.Branches);
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         var chosen = dlg.Unset ? null : dlg.Chosen;
-        await RunActionAsync($"Cambiar la rama remota ({Shell.Shorten(r.Path)})", ct => _c.SetUpstreamAsync(r.Path, chosen, ct));
+        await RunActionAsync($"Cambiar la rama remota ({Shell.Name(r.Path)})", ct => _c.SetUpstreamAsync(r.Path, chosen, ct));
     }
 
     private async Task LoginAsync(RepoResult r)
@@ -776,7 +777,7 @@ public sealed class MainForm : ThemedForm
             "Al terminar quedarán guardadas y las actualizaciones automáticas funcionarán sin preguntar.\n\n¿Continuar?",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
         if (!ok) return;
-        await RunActionAsync($"Probar el acceso ({Shell.Shorten(r.Path)})", ct => _c.LoginAsync(r.Path, ct));
+        await RunActionAsync($"Probar el acceso ({Shell.Name(r.Path)})", ct => _c.LoginAsync(r.Path, ct));
     }
 
     /// <summary>Sube los repositorios que el usuario elija entre los que tienen commits pendientes.</summary>
@@ -817,15 +818,15 @@ public sealed class MainForm : ThemedForm
             {
                 ct.ThrowIfCancellationRequested();
                 var name = Path.GetFileName(chosen[i].Path.TrimEnd('\\', '/'));
-                _status.Text = $"Subiendo {i + 1} de {chosen.Count}… {Shell.Shorten(chosen[i].Path)}";
+                _status.Text = $"Subiendo {i + 1} de {chosen.Count}… {Shell.Name(chosen[i].Path)}";
                 var outcome = dlg.RemotesFor(chosen[i]) is { } remotes
                     ? await _c.PushToAsync(chosen[i].Path, remotes, ct)
                     : await _c.PushAsync(chosen[i].Path, ct);
                 if (outcome.Ok) ActivityLog.Success(name, "✓ " + outcome.Message);
                 else ActivityLog.Error(name, "✗ " + outcome.Message);
                 (outcome.Ok ? done : failed).Add(outcome.Ok
-                    ? Shell.Shorten(chosen[i].Path)
-                    : $"{Shell.Shorten(chosen[i].Path)}\n    {outcome.Message.Replace("\n", "\n    ")}");
+                    ? Shell.Name(chosen[i].Path)
+                    : $"{Shell.Name(chosen[i].Path)}\n    {outcome.Message.Replace("\n", "\n    ")}");
             }
         }
         catch (OperationCanceledException) { cancelled = true; }
@@ -892,7 +893,7 @@ public sealed class MainForm : ThemedForm
         foreach (var path in _c.Results.Where(r => r.Status.IsProblem()).Select(r => r.Path).ToList())
         {
             if (IsBusy || _c.IsRunning) return;
-            await RunActionAsync($"Actualizar {Shell.Shorten(path)}", async ct =>
+            await RunActionAsync($"Actualizar {Shell.Name(path)}", async ct =>
             {
                 var fresh = await _c.RecheckAsync(path, ct);
                 return new ActionOutcome(true, fresh is null ? "No se encuentra git." : $"{fresh.Status.Label()}. {fresh.Detail}".Trim());
@@ -1035,7 +1036,7 @@ public sealed class MainForm : ThemedForm
         var sure = MessageBox.Show(this, $"Se va a deshacer el último commit de:\n\n{r.Path}\n\n«{subject}»\n\nLos cambios no se pierden. ¿Continuar?",
             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
         if (!sure) return;
-        await RunActionAsync($"Deshacer el último commit ({Shell.Shorten(r.Path)})", async ct =>
+        await RunActionAsync($"Deshacer el último commit ({Shell.Name(r.Path)})", async ct =>
         {
             var outcome = await setup.UndoCommitAsync(r.Path, hash, ct);
             await _c.CheckRepoAsync(r.Path, ct);
@@ -1060,7 +1061,7 @@ public sealed class MainForm : ThemedForm
         // Con todo marcado se usa «add -A», que también sirve para cerrar una fusión a medias.
         var files = dlg.Files;
         var all = dlg.AllFiles;
-        await RunActionAsync($"Hacer commit ({Shell.Shorten(r.Path)})", async ct =>
+        await RunActionAsync($"Hacer commit ({Shell.Name(r.Path)})", async ct =>
         {
             if (all) return await _c.CommitAsync(r.Path, dlg.Message, stageAll: true, ct);
             var outcome = await tree.CommitAsync(files, dlg.Message, ct);
@@ -1070,7 +1071,7 @@ public sealed class MainForm : ThemedForm
     }
 
     /// <summary>Vuelve a comprobar un repositorio después de haberlo cambiado desde un cuadro.</summary>
-    private Task RefreshRowAsync(string path) => RunActionAsync($"Comprobar {Shell.Shorten(path)}", async ct =>
+    private Task RefreshRowAsync(string path) => RunActionAsync($"Comprobar {Shell.Name(path)}", async ct =>
     {
         await _c.CheckRepoAsync(path, ct);
         return new ActionOutcome(true, "");
@@ -1083,10 +1084,10 @@ public sealed class MainForm : ThemedForm
         if (dlg.ShowDialog(this) != DialogResult.OK) return;
         if (dlg.Remove)
         {
-            await RunActionAsync($"Quitar el remoto '{dlg.RemoteName}' ({Shell.Shorten(r.Path)})", _ => _c.RemoveRemoteAsync(r.Path, dlg.RemoteName));
+            await RunActionAsync($"Quitar el remoto '{dlg.RemoteName}' ({Shell.Name(r.Path)})", _ => _c.RemoveRemoteAsync(r.Path, dlg.RemoteName));
             return;
         }
-        await RunActionAsync($"Asignar el remoto '{dlg.RemoteName}' ({Shell.Shorten(r.Path)})", ct =>
+        await RunActionAsync($"Asignar el remoto '{dlg.RemoteName}' ({Shell.Name(r.Path)})", ct =>
             _c.SetRemoteAsync(r.Path, dlg.RemoteName, dlg.Url, dlg.Fetch, dlg.PushFirst, ct));
     }
 

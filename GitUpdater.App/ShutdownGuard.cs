@@ -47,7 +47,7 @@ public sealed class ShutdownGuard : ThemedForm
         _list.ItemActivate += (_, _) =>
         {
             if (_list.SelectedItems.Count > 0 && _list.SelectedItems[0].Tag is PendingWork p)
-                MessageBox.Show(this, Describe(p), Shell.Shorten(p.Repo));
+                MessageBox.Show(this, p.Repo + "\n\n" + Describe(p), Shell.Name(p.Repo));
         };
         var open = DialogKit.Btn("Abrir GitUpdater");
         var close = DialogKit.Btn("Cerrar");
@@ -145,8 +145,8 @@ public sealed class ShutdownGuard : ThemedForm
             foreach (var p in pending)
             {
                 var what = string.Join(" · ", p.Branches.Select(b => b.Branch).Concat(p.Files));
-                _list.Items.Add(new ListViewItem(new[] { Shell.Shorten(p.Repo), p.Unpushed > 0 ? p.Unpushed.ToString() : "", p.Changes > 0 ? p.Changes.ToString() : "", what })
-                    { Tag = p, ToolTipText = Describe(p) });
+                _list.Items.Add(new ListViewItem(new[] { Shell.Name(p.Repo), p.Unpushed > 0 ? p.Unpushed.ToString() : "", p.Changes > 0 ? p.Changes.ToString() : "", what })
+                    { Tag = p, ToolTipText = p.Repo + "\n" + Describe(p) });
             }
             Show();
             ShutdownBlockReasonCreate(Handle, reason);

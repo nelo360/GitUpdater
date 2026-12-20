@@ -42,7 +42,7 @@ public sealed class ProtocolDialog : ThemedForm
         {
             if (await _setup.GetRemoteAsync(repo) is not { } remote || RemoteUrl.ChangeProtocol(remote.Url, _ssh) is not { } url) continue;
             if (IsDisposed) return;
-            var row = new ListViewItem(new[] { Shell.Shorten(repo), url, "" }) { Checked = true, Tag = new Change(repo, remote.Name, url) };
+            var row = new ListViewItem(new[] { Shell.Name(repo), url, "" }) { ToolTipText = repo, Checked = true, Tag = new Change(repo, remote.Name, url) };
             _list.Items.Add(row);
         }
         if (IsDisposed) return;

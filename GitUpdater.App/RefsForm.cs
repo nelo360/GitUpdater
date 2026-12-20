@@ -35,7 +35,7 @@ public sealed class RefsForm : ThemedForm
     public RefsForm(RefManager refs)
     {
         _refs = refs;
-        Text = $"{Shell.Shorten(refs.Repo)} — Ramas y tags";
+        Text = $"{Shell.Name(refs.Repo)} — Ramas y tags";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;

@@ -2,6 +2,7 @@
 
 ## 0.1.15
 
+- La ventana de subir y las demás listas y títulos muestran el nombre del repositorio en lugar de la ruta.
 - En la comparación se pueden pasar bloques de un lado a otro y guardar el archivo modificado; en el explorador, recuperar bloques del último commit.
 - Explorador de cada repositorio, con editor propio, comparación con el último commit, cambios, commit (también por bloques), subida y búsqueda. Solo en la versión completa.
 

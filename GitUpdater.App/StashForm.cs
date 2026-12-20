@@ -22,7 +22,7 @@ public sealed class StashForm : ThemedForm
     public StashForm(StashManager stash, string repo)
     {
         _stash = stash;
-        Text = $"{Shell.Shorten(repo)} — Stash";
+        Text = $"{Shell.Name(repo)} — Stash";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
         ShowInTaskbar = false;

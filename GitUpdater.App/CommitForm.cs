@@ -147,7 +147,7 @@ public sealed class CommitForm : ThemedForm
 
             _details = d;
             _webUrl = url is null ? null : RemoteUrl.ToWebUrl(url);
-            Text = $"Commit {d.ShortHash} — {Shell.Shorten(_commit.ExploredUrl ?? _commit.Repo)}";
+            Text = $"Commit {d.ShortHash} — {_commit.ExploredUrl ?? Shell.Name(_commit.Repo)}";
             _subject.Text = d.Subject;
             _meta.Text = $"{d.Author} <{d.Email}>  ·  {d.Date.LocalDateTime:dd/MM/yyyy HH:mm}  ·  {d.ShortHash}" + (d.IsMerge ? "  ·  fusión" : "");
             ShowWhere(d);

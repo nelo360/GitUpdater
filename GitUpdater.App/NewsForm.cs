@@ -37,6 +37,7 @@ public sealed class NewsForm : ThemedForm
         top.Controls.Add(_period);
         Controls.Add(_list);
         Controls.Add(top);
+        _list.ShowItemToolTips = true;
         Controls.Add(_status);
 
         _period.SelectedIndexChanged += (_, _) => Loading = LoadAsync();
@@ -59,7 +60,7 @@ public sealed class NewsForm : ThemedForm
             _list.BeginUpdate();
             foreach (var i in items)
             {
-                var row = new ListViewItem(Shell.Shorten(i.Repo)) { Tag = i };
+                var row = new ListViewItem(Shell.Name(i.Repo)) { Tag = i, ToolTipText = i.Repo };
                 row.SubItems.AddRange(new[] { i.Commit.Date.LocalDateTime.ToString("dd/MM/yyyy HH:mm"), i.Commit.Author, i.Commit.Subject, i.Commit.ShortHash });
                 _list.Items.Add(row);
             }

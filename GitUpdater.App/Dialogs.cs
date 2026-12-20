@@ -58,7 +58,7 @@ public sealed class PushDialog : ThemedForm
         Controls.Add(buttons);
 
         foreach (var item in items)
-            _list.Items.Add($"{Shell.Shorten(item.Repo.Path)}   ({item.Commits.Count} commit{(item.Commits.Count == 1 ? "" : "s")})", true);
+            _list.Items.Add($"{Shell.Name(item.Repo.Path)}   ({item.Commits.Count} commit{(item.Commits.Count == 1 ? "" : "s")})", true);
 
         _list.SelectedIndexChanged += (_, _) => ShowCommits();
         _list.ItemCheck += (_, e) => BeginInvoke(UpdateButton);
@@ -107,7 +107,7 @@ public sealed class PushDialog : ThemedForm
                 box.CheckedChanged += (_, _) => _choices[Remotes.Key(item.Repo.Path, remote.Name)] = box.Checked;
                 _remotes.Controls.Add(box);
             }
-        _where.Text = $"{item.Repo.Path}\nRama: {item.Repo.Branch}" + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
+        _where.Text = $"{Shell.Shorten(item.Repo.Path)}\nRama: {item.Repo.Branch}" + (item.Commits.Count == 0 ? "  (no se ha podido leer la lista)" : "");
         foreach (var line in item.Commits)
         {
             // Cada línea llega como «hash mensaje (autor)».
@@ -131,7 +131,7 @@ public sealed class BranchDialog : ThemedForm
 
     public BranchDialog(string repoPath, string branch, IEnumerable<string> remoteBranches)
     {
-        Text = "Elegir rama remota";
+        Text = "Elegir rama remota — " + Shell.Name(repoPath);
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterParent;
         FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -378,7 +378,7 @@ public sealed class RemoteDialog : ThemedForm
     /// <param name="remotes">Los que ya tiene, el principal primero.</param>
     public RemoteDialog(string repoPath, string branch, IReadOnlyList<(string Name, string Url)> remotes)
     {
-        DialogKit.Setup(this, "Repositorio remoto", new Size(600, 320));
+        DialogKit.Setup(this, "Repositorio remoto — " + Shell.Name(repoPath), new Size(600, 320));
         foreach (var r in remotes) _name.Items.Add(r.Name);
         if (remotes.Count > 0) { _name.Text = remotes[0].Name; _url.Text = remotes[0].Url; }
 
@@ -452,7 +452,7 @@ public sealed class CommitDialog : ThemedForm
     public CommitDialog(string repoPath, IReadOnlyList<FileChange> changes, WorkingTree? tree = null, DiffReader? diffs = null)
     {
         _repoPath = repoPath;
-        DialogKit.Setup(this, "Hacer commit", new Size(680, 540));
+        DialogKit.Setup(this, "Hacer commit — " + Shell.Name(repoPath), new Size(680, 540));
         FormBorderStyle = FormBorderStyle.Sizable;
         MinimumSize = new Size(560, 420);
         MaximizeBox = true;

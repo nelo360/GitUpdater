@@ -56,6 +56,15 @@ public static class Shell
         return null;
     }
 
+    private static Dictionary<string, string> _names = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Los repositorios de la lista, para distinguir por su carpeta a los que se llaman igual.</summary>
+    public static void KnowRepos(IEnumerable<string> paths) => _names = GitUpdater.Core.RepoNames.Of(paths);
+
+    /// <summary>El nombre con el que se enseña un repositorio.</summary>
+    public static string Name(string path) =>
+        _names.TryGetValue(path, out var name) ? name : GitUpdater.Core.RepoNames.Of(new[] { path })[path];
+
     /// <summary>Sustituye la carpeta personal por ~ para acortar las rutas en pantalla.</summary>
     public static string Shorten(string path)
     {

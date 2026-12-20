@@ -83,7 +83,7 @@ public sealed class TrayMenu : ContextMenuStrip
         {
             var path = r.Path;
             // En un menú «&» marca la letra de acceso rápido: se duplica para que se vea.
-            var item = new ToolStripMenuItem($"{Shell.Shorten(path)} — {r.Status.Label()}".Replace("&", "&&"));
+            var item = new ToolStripMenuItem($"{Shell.Name(path)} — {r.Status.Label()}".Replace("&", "&&")) { ToolTipText = path };
             item.DropDownItems.Add("Abrir carpeta", null, (_, _) => Shell.OpenFolder(path));
             item.DropDownItems.Add("Abrir terminal aquí", null, (_, _) => Shell.OpenTerminal(path));
             _problems.DropDownItems.Add(item);
