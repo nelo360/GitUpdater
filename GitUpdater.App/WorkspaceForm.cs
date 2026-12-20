@@ -106,6 +106,9 @@ public sealed class WorkspaceForm : ThemedForm
     private readonly HashSet<string> _unchecked = new(StringComparer.Ordinal);
     private bool _filling, _busy, _checking;
 
+    /// <summary>La pestaña de vista previa: la que abre un solo clic y sustituye el siguiente.</summary>
+    private DocumentPage? _preview;
+
     /// <summary>Termina cuando se ha leído el estado del repositorio.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
 
@@ -172,7 +175,11 @@ public sealed class WorkspaceForm : ThemedForm
         _tree.BeforeExpand += (_, e) => Fill(e.Node!);
         _tree.NodeMouseDoubleClick += (_, e) => { if (e.Node!.Tag is Entry { Folder: false } f) OpenFile(f.Relative); };
         _tree.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && _tree.SelectedNode?.Tag is Entry { Folder: false } f) { e.SuppressKeyPress = true; OpenFile(f.Relative); } };
-        _tree.NodeMouseClick += (_, e) => { if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node; };
+        _tree.NodeMouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Right) _tree.SelectedNode = e.Node;
+            else if (e.Button == MouseButtons.Left && e.Node!.Tag is Entry { Folder: false } f) OpenFile(f.Relative, preview: true);
+        };
         _tree.ContextMenuStrip = TreeMenu();
 
         // La lista de Windows cambia la casilla con el doble clic; aquí el doble clic solo abre.
@@ -183,6 +190,12 @@ public sealed class WorkspaceForm : ThemedForm
         _changes.ItemChecked += (_, e) => OnChecked(e.Item);
         _changes.SelectedIndexChanged += (_, _) => UpdateButtons();
         _changes.DoubleClick += async (_, _) => await OpenSelectedChangeAsync();
+        _changes.MouseClick += async (_, e) =>
+        {
+            // Sobre la casilla solo se marca.
+            if (e.Button == MouseButtons.Left && e.X > LogicalToDeviceUnits(24) && _changes.GetItemAt(e.X, e.Y)?.Tag is FileChange f)
+                await ShowChangeAsync(f, preview: true);
+        };
         _message.TextChanged += (_, _) => UpdateButtons();
         _commit.Click += async (_, _) => await CommitAsync(push: false);
         _commitPush.Click += async (_, _) => await CommitAsync(push: true);
@@ -190,16 +203,8 @@ public sealed class WorkspaceForm : ThemedForm
         _discard.Click += async (_, _) => await DiscardAsync();
 
         _query.KeyDown += async (_, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; await SearchAsync(); } };
-        _hits.DoubleClick += (_, _) =>
-        {
-            if (_hits.SelectedItems.Count == 1 && _hits.SelectedItems[0].Tag is SearchHit hit && OpenFile(hit.Path) is { } page)
-            {
-                page.ShowCompare(false);
-                page.Editor.GoToLine(hit.Line);
-                page.Editor.Focus();
-                UpdateButtons();
-            }
-        };
+        _hits.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenHit(preview: true); };
+        _hits.DoubleClick += (_, _) => OpenHit(preview: false);
 
         newFile.Click += (_, _) => NewItem(folder: false);
         _save.Click += (_, _) => Save(Current);
@@ -267,6 +272,16 @@ public sealed class WorkspaceForm : ThemedForm
             case Keys.Escape when _findBar.Visible: _findBar.Visible = false; Current?.Editor.Focus(); return true;
         }
         return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private void OpenHit(bool preview)
+    {
+        if (_hits.SelectedItems.Count != 1 || _hits.SelectedItems[0].Tag is not SearchHit hit || OpenFile(hit.Path, preview) is not { } page) return;
+        page.ShowCompare(false);
+        page.Editor.GoToLine(hit.Line);
+        // Con un clic el foco sigue en los resultados, para recorrerlos.
+        if (!preview) page.Editor.Focus();
+        UpdateButtons();
     }
 
     private void FindNext(bool backwards = false)
@@ -453,7 +468,8 @@ public sealed class WorkspaceForm : ThemedForm
 
     // ── Archivos abiertos ────────────────────────────────────────────────────────
 
-    public DocumentPage? OpenFile(string relative)
+    /// <param name="preview">Solo verlo: la pestaña se reutiliza en el siguiente clic mientras no se cambie nada.</param>
+    public DocumentPage? OpenFile(string relative, bool preview = false)
     {
         var page = Documents.FirstOrDefault(p => p.Relative.Equals(relative, StringComparison.OrdinalIgnoreCase));
         if (page is null)
@@ -465,7 +481,18 @@ public sealed class WorkspaceForm : ThemedForm
             var opened = page;
             opened.Compare.CopyRequested += async (first, last, _) => await RestoreBlockAsync(opened, first, last);
             _documents.TabPages.Add(page);
+            // En cuanto se escribe algo, deja de ser una vista previa.
+            var added = page;
+            added.Editor.SavePointLeft += (_, _) => { if (_preview == added) _preview = null; };
+            _documents.SelectedTab = page;
+            if (preview)
+            {
+                var old = _preview;
+                _preview = page;
+                if (old is { Modified: false }) Drop(old);
+            }
         }
+        else if (!preview && page == _preview) _preview = null;
         _documents.SelectedTab = page;
         UpdateButtons();
         _status.Text = page.File.ReadOnlyReason ?? $"{relative}   ·   {page.File.EncodingName}   ·   {(page.File.Crlf ? "CRLF" : "LF")}";
@@ -474,6 +501,7 @@ public sealed class WorkspaceForm : ThemedForm
 
     private void Drop(DocumentPage page)
     {
+        if (page == _preview) _preview = null;
         _documents.TabPages.Remove(page);
         page.Dispose();
         UpdateButtons();
@@ -648,14 +676,20 @@ public sealed class WorkspaceForm : ThemedForm
     private async Task OpenSelectedChangeAsync()
     {
         if (_changes.SelectedItems.Count != 1 || _changes.SelectedItems[0].Tag is not FileChange f) return;
+        await ShowChangeAsync(f, preview: false);
+    }
+
+    private async Task ShowChangeAsync(FileChange f, bool preview)
+    {
         if (!System.IO.File.Exists(Path.Combine(_repo, f.Path)))
         {
+            if (preview) { _status.Text = "Borrado: doble clic para ver lo que había."; return; }
             // Borrado: solo queda la comparación con lo que había.
             try { new CompareDeletedForm(f.Path, await _work.CompareWithHeadAsync(f, f.Path)).Show(this); }
             catch (Exception ex) { Warn(ex.Message); }
             return;
         }
-        if (OpenFile(f.Path) is { Comparing: false, Modified: false } page) await ShowDiffAsync(page);
+        if (OpenFile(f.Path, preview) is { Comparing: false, Modified: false } page) await ShowDiffAsync(page);
     }
 
     private async Task ChooseBlocksAsync()

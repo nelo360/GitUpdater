@@ -443,6 +443,19 @@ static class UiSnapshots
             var left = Log("status", "--porcelain");
             Console.WriteLine($"Explorador -> commit con archivos enteros: {whole}; solo el bloque elegido: {oneBlock}; queda pendiente el otro: {left == "M lista.txt"}; mensaje vaciado: {Field<TextBox>("_message").Text.Length == 0}");
 
+            // Un clic enseña el archivo en una pestaña que el siguiente clic reutiliza
+            var nav = Field<System.Windows.Forms.TreeView>("_tree");
+            var tabs = Field<TabControl>("_documents");
+            void Click(string name) => typeof(System.Windows.Forms.TreeView).GetMethod("OnNodeMouseClick", hidden)!.Invoke(nav,
+                new object[] { new TreeNodeMouseClickEventArgs(nav.Nodes[0].Nodes.Cast<TreeNode>().Single(n => n.Text.StartsWith(name)), MouseButtons.Left, 1, 0, 0) });
+            var open = tabs.TabCount;
+            Click("README.md");
+            Click("notas.txt");
+            var reused = tabs.TabCount == open + 1 && tabs.SelectedTab!.Text.StartsWith("notas.txt");
+            explorer.OpenFile("notas.txt"); // doble clic: se queda
+            Click("README.md");
+            Console.WriteLine($"Explorador -> un clic abre y reutiliza la pestaña: {reused}; con doble clic se queda: {tabs.TabCount == open + 2}");
+
             // Recuperar del último commit un bloque, desde la comparación
             page.ShowCompare(false);
             var lines = Path.Combine(work, "lista.txt");
