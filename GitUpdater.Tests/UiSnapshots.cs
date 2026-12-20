@@ -257,6 +257,25 @@ static class UiSnapshots
             for (var i = 0; i < 200 && !refs2.Loading.IsCompleted; i++) Pump();
             Save(refs2, Path.Combine(outDir, "22-ramas-acciones.png"));
         }
+        // Una fila por rama: al día, por subir, solo en el equipo y solo en el servidor
+        var rowsOrigin = Path.Combine(data, "filas.git");
+        var rowsRepo = Path.Combine(data, "filas");
+        Tests.Git(data, "clone", "-q", "--bare", new Uri(sample).AbsoluteUri, rowsOrigin);
+        Tests.Git(data, "clone", "-q", new Uri(rowsOrigin).AbsoluteUri, rowsRepo);
+        void R(params string[] a) => Tests.Git(rowsRepo, new[] { "-c", "user.name=Ana", "-c", "user.email=ana@example.invalid", "-c", "commit.gpgsign=false" }.Concat(a).ToArray());
+        R("switch", "-q", "-c", "feature/pagos"); R("commit", "-q", "--allow-empty", "-m", "Pasarela de pago"); R("push", "-q", "-u", "origin", "feature/pagos");
+        R("switch", "-q", "main"); R("branch", "-q", "-D", "feature/pagos"); R("branch", "-q", "copia-antigua");
+        R("commit", "-q", "--allow-empty", "-m", "Primer cambio sin subir"); R("commit", "-q", "--allow-empty", "-m", "Segundo cambio sin subir");
+        using (var rows = new RefsForm(new RefManager(controller.Git!, rowsRepo)))
+        {
+            Show(rows);
+            for (var i = 0; i < 200 && !rows.Loading.IsCompleted; i++) Pump();
+            Find<ListView>(rows)!.Items.Cast<ListViewItem>().First(x => x.Text.StartsWith("●")).Selected = true;
+            for (var i = 0; i < 100; i++) Pump();
+            Save(rows, Path.Combine(outDir, "22b-ramas-filas.png"));
+        }
+        using (var del = new DeleteBranchDialog("feature/pagos", true, new[] { new BranchRemote(new GitRef("feature/pagos", "origin", "abc1234", "", false, DateTime.Now, "x"), 0, 2) }))
+        { Show(del); Save(del, Path.Combine(outDir, "22c-borrar-rama.png")); }
         // Novedades y limpieza de ramas
         var copy = Path.Combine(data, "copia");
         Tests.Git(data, "clone", "-q", new Uri(sample).AbsoluteUri, copy);

@@ -2,6 +2,54 @@ using GitUpdater.Core;
 
 static partial class Tests
 {
+    static async Task BranchRowScenarios(GitRunner git)
+    {
+        var origin = Path.Combine(_base, "filas.git");
+        var repo = Path.Combine(_base, "filas-local");
+        G(_base, "init", "-q", "--bare", "-b", "main", origin);
+        G(_base, "clone", "-q", origin, repo);
+        G(repo, "checkout", "-q", "-b", "main");
+        Commit(repo, "a.txt", "a\n", "base");
+        G(repo, "push", "-q", "-u", "origin", "main");
+        foreach (var name in new[] { "igual", "atrasada", "divergida", "borrada", "lejana" })
+        {
+            G(repo, "switch", "-q", "-c", name, "main");
+            Commit(repo, name + ".txt", "1\n", "crea " + name);
+            G(repo, "push", "-q", "-u", "origin", name);
+        }
+        G(repo, "switch", "-q", "atrasada");
+        Commit(repo, "atrasada.txt", "2\n", "segundo de atrasada");
+        G(repo, "push", "-q");
+        G(repo, "reset", "-q", "--hard", "HEAD~1");
+        G(repo, "switch", "-q", "divergida");
+        Commit(repo, "divergida.txt", "2\n", "en el servidor");
+        G(repo, "push", "-q");
+        G(repo, "reset", "-q", "--hard", "HEAD~1");
+        Commit(repo, "divergida.txt", "3\n", "en el equipo");
+        G(repo, "switch", "-q", "main");
+        Commit(repo, "a.txt", "b\n", "sin subir");
+        G(repo, "branch", "-q", "-D", "lejana");
+        G(repo, "push", "-q", "origin", "--delete", "borrada");
+        G(repo, "branch", "-q", "solo-pc");
+        G(repo, "branch", "-q", "--track", "otro-nombre", "origin/igual");
+
+        var m = new RefManager(git, repo);
+        var rows = await m.BranchRowsAsync();
+        BranchRow Row(string name) => rows.Single(r => r.Name == name);
+        string Show(string name) => $"{Row(name).Where} | {Row(name).State}";
+        Check("cada rama sale una sola vez", rows.Count == 8 && rows.Select(r => r.Name).Distinct().Count() == 8, string.Join(", ", rows.Select(r => r.Name)));
+        Check("con commits sin subir", Show("main") == "PC y servidor | ↑ 1 por subir" && Row("main").Current && Row("main").Newest.Subject == "sin subir", Show("main"));
+        Check("al día", Show("igual") == "PC y servidor | Al día", Show("igual"));
+        Check("atrasada: enseña y usa lo del servidor", Show("atrasada") == "PC y servidor | ↓ 1 por bajar"
+            && Row("atrasada").Source.Full == "origin/atrasada", Show("atrasada"));
+        Check("divergida: usa la del equipo", Show("divergida") == "PC y servidor | ↑ 1 ↓ 1, han divergido" && Row("divergida").Source.Full == "divergida", Show("divergida"));
+        Check("borrada en el servidor", Show("borrada") == "Solo en tu PC | Borrada en el servidor", Show("borrada"));
+        Check("nunca subida", Show("solo-pc") == "Solo en tu PC | Sin subir nunca", Show("solo-pc"));
+        Check("solo en el servidor, al final", Show("lejana") == "Solo en el servidor | Sin descargar" && rows[^1].Name == "lejana", Show("lejana"));
+        Check("si sigue a otra con distinto nombre, lo dice", Row("otro-nombre").State == "Al día (origin/igual)", Row("otro-nombre").State);
+        Check("sabe cuándo se consultó el servidor", await m.LastFetchAsync() is null && (await m.FetchAsync()).Ok && await m.LastFetchAsync() is not null);
+    }
+
     static async Task RefScenarios(GitRunner git)
     {
         Console.WriteLine("\nRamas y tags");
@@ -23,6 +71,7 @@ static partial class Tests
         var back = await m.CreateBranchAsync("uno", "origin/uno", false);
         Check("clonar una rama remota la deja enlazada", back.Ok && (await m.BranchesAsync()).Any(b => b.Full == "uno" && b.Upstream == "origin/uno"), back.Message);
         Check("la lista distingue locales y remotas", (await m.BranchesAsync()).Any(b => b.Remote == "origin" && b.Name == "uno"));
+        await BranchRowScenarios(git);
         Check("borra la rama del servidor", (await m.DeleteRemoteBranchAsync("origin", "uno")).Ok && !Server("refs/heads/uno"));
 
         await m.CreateBranchAsync("tres", "main", true);

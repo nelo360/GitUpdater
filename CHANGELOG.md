@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- En «Ramas y tags», cada rama sale una sola vez, con dónde está (en tu PC, en el servidor o en ambos), cuántos commits van por subir o bajar y el detalle de los dos lados.
 - Se pueden revertir uno o varios commits desde «Ver historial y README»: se anulan con commits nuevos, sin borrar historial.
 - El explorador de archivos se abre también desde el menú Herramientas.
 - Los remotos indican en qué servidor están (GitHub, GitLab…), en la lista, el panel de abajo, al subir y al configurarlos.

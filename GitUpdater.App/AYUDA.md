@@ -86,6 +86,8 @@ En «Subir», en el panel de detalle, en el historial, en novedades, al comparar
 
 Si **dejas el ratón encima** de la fila, se ve un resumen que desaparece al salir de ella. También sale manteniendo pulsado el botón o la **barra espaciadora**, y se cierra al soltar.
 
+**Ramas.** En «Ramas y tags» cada rama sale una sola vez: **Dónde** dice si está en tu PC, en el servidor o en ambos, y **Estado** cuántos commits van por subir (↑) o por bajar (↓), según la última consulta al servidor. El panel de abajo enseña los dos lados y esos commits. **Cambiar a esta rama** también trae las que solo están en el servidor. **Fusionar** y **Comparar** usan la de tu PC, salvo que la del servidor vaya por delante. Al **Borrar** una rama que está en los dos sitios se elige dónde; por defecto, solo en tu PC.
+
 En **Ramas y tags**, abrir un tag enseña su mensaje, si está subido y los commits desde el tag anterior. En la ventana de un commit, los nombres de sus tags también se pueden pulsar.
 
 ## Botones y menús

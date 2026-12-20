@@ -60,6 +60,44 @@ public sealed class RefManager
         return list;
     }
 
+    /// <summary>Las ramas juntando cada local con la suya de los remotos; primero las que están en el equipo.</summary>
+    public async Task<List<BranchRow>> BranchRowsAsync(CancellationToken ct = default)
+    {
+        var all = await BranchesAsync(ct);
+        var remotes = await RemotesAsync(ct);
+        var first = remotes.Contains("origin") ? "origin" : remotes.FirstOrDefault();
+        var remoteRefs = all.Where(b => b.Remote is not null).OrderBy(b => b.Remote != first).ThenBy(b => b.Remote, StringComparer.Ordinal).ToList();
+        var locals = all.Where(b => b.Remote is null).OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var rows = new List<BranchRow>();
+        foreach (var local in locals)
+        {
+            var mine = new List<BranchRemote>();
+            foreach (var r in remoteRefs.Where(r => r.Name == local.Name || r.Full == local.Upstream))
+            {
+                var count = await Git(ct, "rev-list", "--left-right", "--count", $"refs/heads/{local.Name}...refs/remotes/{r.Full}", "--");
+                var parts = count.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                if (!count.Ok || parts.Length != 2) continue;
+                mine.Add(new(r, int.Parse(parts[0]), int.Parse(parts[1])));
+                taken.Add(r.Full);
+            }
+            rows.Add(new(local.Name, local, mine));
+        }
+        rows.AddRange(remoteRefs.Where(r => !taken.Contains(r.Full)).GroupBy(r => r.Name)
+            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new BranchRow(g.Key, null, g.Select(r => new BranchRemote(r, 0, 0)).ToList())));
+        return rows;
+    }
+
+    /// <summary>Cuándo se consultó el servidor por última vez, o null si nunca.</summary>
+    public async Task<DateTime?> LastFetchAsync(CancellationToken ct = default)
+    {
+        var path = await Git(ct, "rev-parse", "--git-path", "FETCH_HEAD");
+        if (!path.Ok) return null;
+        var file = Path.Combine(Repo, path.Text);
+        return File.Exists(file) ? File.GetLastWriteTime(file) : null;
+    }
+
     /// <summary>Los tags locales, del más reciente al más antiguo.</summary>
     public async Task<List<GitRef>> TagsAsync(CancellationToken ct = default) =>
         (await ReadAsync(ct, "refs/tags")).Select(f => Make(f, f[0]["refs/tags/".Length..], null)).OrderByDescending(t => t.Date).ToList();

@@ -21,7 +21,11 @@ public sealed class RefsForm : ThemedForm
     private readonly Button _fetch = DialogKit.Btn("Consultar el servidor");
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
 
+    private readonly TextBox _detail = new() { Dock = DockStyle.Bottom, Height = 170, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, BackColor = SystemColors.Window, Font = new Font("Consolas", 9.5f) };
+
     private readonly CancellationTokenSource _closing = new();
+    private List<BranchRow> _rows = new();
+    private int _detailVersion;
     private List<string> _remotes = new();
     private HashSet<string>? _serverTags;
     private bool _busy, _writing;
@@ -42,10 +46,15 @@ public sealed class RefsForm : ThemedForm
         ClientSize = new Size(1120, 520);
         MinimumSize = new Size(720, 360);
 
-        Columns(_branches, ("Rama", 240), ("Dónde", 90), ("Sigue a", 160), ("Fecha", 120), ("Último commit", 300));
+        Columns(_branches, ("Rama", 260), ("Dónde", 130), ("Estado", 230), ("Fecha", 120), ("Último commit", 350));
         Columns(_tags, ("Tag", 200), ("En el servidor", 110), ("Commit", 80), ("Fecha", 120), ("Mensaje", 390));
         var branchPage = new TabPage("Ramas");
-        branchPage.Controls.Add(_branches);
+        // La lista va en su propio panel para que la ayuda de la vista previa quede pegada a ella.
+        var listHost = new Panel { Dock = DockStyle.Fill };
+        listHost.Controls.Add(_branches);
+        branchPage.Controls.Add(listHost);
+        branchPage.Controls.Add(new Splitter { Dock = DockStyle.Bottom, Height = 5 });
+        branchPage.Controls.Add(_detail);
         var tagPage = new TabPage("Tags");
         tagPage.Controls.Add(_tags);
         _tabs.TabPages.Add(branchPage);
@@ -58,7 +67,7 @@ public sealed class RefsForm : ThemedForm
         Controls.Add(bar);
 
         _tabs.SelectedIndexChanged += (_, _) => UpdateButtons();
-        _branches.SelectedIndexChanged += (_, _) => UpdateButtons();
+        _branches.SelectedIndexChanged += async (_, _) => { UpdateButtons(); await ShowDetailAsync(); };
         _tags.SelectedIndexChanged += (_, _) => UpdateButtons();
         _new.Click += async (_, _) => await CreateAsync(null);
         _copy.Click += async (_, _) => await CreateAsync(Selected);
@@ -70,7 +79,7 @@ public sealed class RefsForm : ThemedForm
         _cleanup.Click += async (_, _) => await CleanupAsync();
         _fetch.Click += (_, _) => Loading = LoadAsync(fetch: true);
         foreach (var list in new[] { _branches, _tags })
-            CommitLinks.Attach(list, refs.Runner, i => new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash, TagName: list == _tags ? ((GitRef)i.Tag!).Name : null), () => { Changed = true; Loading = LoadAsync(fetch: false); });
+            CommitLinks.Attach(list, refs.Runner, i => i.Tag is BranchRow row ? new CommitRef(refs.Repo, row.Newest.Hash) : new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash, TagName: ((GitRef)i.Tag!).Name), () => { Changed = true; Loading = LoadAsync(fetch: false); });
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
         FormClosing += (_, e) =>
         {
@@ -82,9 +91,16 @@ public sealed class RefsForm : ThemedForm
     }
 
     private bool OnTags => _tabs.SelectedIndex == 1;
-    private GitRef? Selected => (OnTags ? _tags : _branches).SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as GitRef;
+    private BranchRow? SelectedRow => OnTags ? null : _branches.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as BranchRow;
+    /// <summary>El tag elegido o, en ramas, lo que se compara, fusiona o copia de la fila.</summary>
+    private GitRef? Selected => OnTags ? _tags.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as GitRef : SelectedRow?.Source;
     private string? DefaultRemote => _remotes.Contains("origin") ? "origin" : _remotes.FirstOrDefault();
-    private static IEnumerable<GitRef> RefsOf(ListView list) => list.Items.Cast<ListViewItem>().Select(i => (GitRef)i.Tag!);
+    private IEnumerable<GitRef> Tags => _tags.Items.Cast<ListViewItem>().Select(i => (GitRef)i.Tag!);
+    private IEnumerable<GitRef> Branches => _rows.SelectMany(r => r.Remotes.Select(x => x.Ref).Prepend(r.Local!)).Where(b => b is not null).DistinctBy(b => b.Full);
+    private string CurrentBranch => _rows.FirstOrDefault(r => r.Current)?.Name ?? "HEAD";
+
+    /// <summary>Las copias de la rama en los remotos con su mismo nombre: las que se pueden borrar con ella.</summary>
+    private static List<BranchRemote> ServerCopies(BranchRow row) => row.Remotes.Where(x => x.Ref.Name == row.Name).ToList();
 
     private static ListView NewList() => new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false };
 
@@ -96,16 +112,16 @@ public sealed class RefsForm : ThemedForm
     private void UpdateButtons()
     {
         var r = Selected;
-        var local = r is { Remote: null };
+        var row = SelectedRow;
         _new.Text = OnTags ? "Nuevo tag…" : "Nueva rama…";
         _new.Enabled = _fetch.Enabled = _cleanup.Enabled = !_busy;
         _cleanup.Visible = !OnTags;
         _copy.Enabled = !_busy && r is not null;
         _switch.Visible = _merge.Visible = _compare.Visible = !OnTags;
         _merge.Enabled = _compare.Enabled = !_busy && r is { Current: false };
-        _switch.Enabled = !_busy && local && r is { Current: false };
-        _push.Enabled = !_busy && local && DefaultRemote is not null;
-        _delete.Enabled = !_busy && r is { Current: false };
+        _switch.Enabled = !_busy && row is { Current: false };
+        _push.Enabled = !_busy && DefaultRemote is not null && (OnTags ? r is not null : row?.Local is not null);
+        _delete.Enabled = !_busy && (OnTags ? r is not null : row is not null && (!row.Current || ServerCopies(row).Count > 0));
     }
 
     private void SetBusy(bool busy, string? status = null)
@@ -132,7 +148,10 @@ public sealed class RefsForm : ThemedForm
                 await ReadAsync();
             }
             if (IsDisposed) return;
-            _status.Text = note.Length > 0 ? note : $"{_branches.Items.Count} ramas, {_tags.Items.Count} tags.";
+            var when = await _refs.LastFetchAsync(_closing.Token);
+            if (IsDisposed) return;
+            var asked = when is not { } t ? "" : $" Servidor consultado {(t.Date == DateTime.Today ? $"a las {t:HH:mm}" : $"el {t:dd/MM/yyyy HH:mm}")}.";
+            _status.Text = note.Length > 0 ? note : $"{_branches.Items.Count} ramas, {_tags.Items.Count} tags.{asked}";
         }
         catch (OperationCanceledException) { /* se cerró la ventana */ }
         catch (Exception ex) { if (!IsDisposed) _status.Text = "✗ " + ex.Message.Replace('\n', ' '); }
@@ -141,28 +160,75 @@ public sealed class RefsForm : ThemedForm
 
     private async Task ReadAsync()
     {
-        var branches = await _refs.BranchesAsync(_closing.Token);
+        var rows = await _refs.BranchRowsAsync(_closing.Token);
         var tags = await _refs.TagsAsync(_closing.Token);
         if (IsDisposed) return;
-        Fill(_branches, branches.OrderBy(b => b.Remote is not null).ThenBy(b => b.Full, StringComparer.OrdinalIgnoreCase), b =>
-            new[] { (b.Current ? "● " : "") + b.Full, b.Remote is null ? "local" : "servidor", b.Upstream, Date(b), b.Subject });
-        Fill(_tags, tags, t =>
+        _rows = rows;
+        Fill(_branches, rows, r => r.Name, r => r.Current,
+            r => new[] { (r.Current ? "● " : "") + (r.Local is null ? r.Remotes[0].Ref.Name : r.Name), r.Where, r.State, Date(r.Newest), r.Newest.Subject });
+        foreach (ListViewItem item in _branches.Items)
+        {
+            item.UseItemStyleForSubItems = false;
+            foreach (ListViewItem.ListViewSubItem cell in item.SubItems) cell.Font = item.Font;
+            item.SubItems[2].ForeColor = StateColor((BranchRow)item.Tag!);
+        }
+        Fill(_tags, tags, t => t.Full, _ => false, t =>
             new[] { t.Name, _serverTags is null ? "?" : _serverTags.Contains(t.Name) ? "sí" : "no", t.Hash, Date(t), t.Subject });
+        await ShowDetailAsync();
+    }
+
+    private static Color StateColor(BranchRow row)
+    {
+        var theme = Theming.Current;
+        return Theming.Of(row.Local is null || row.Remotes.Count == 0 ? theme.Muted
+            : row.Remotes.Any(x => x.Behind > 0) ? theme.Warning
+            : row.Remotes.Any(x => x.Ahead > 0) ? theme.Link : theme.Success);
+    }
+
+    /// <summary>Los dos lados de la rama elegida y los commits que van por subir o por bajar.</summary>
+    private async Task ShowDetailAsync()
+    {
+        var version = ++_detailVersion;
+        if (SelectedRow is not { } row) { _detail.Clear(); return; }
+        static string Line(string where, GitRef r) => $"{where,-18}{r.Hash}  {Date(r)}  {r.Subject}";
+        var lines = new List<string> { $"{row.Name}: {row.Where}. {row.State}.", "" };
+        if (row.Local is { } local) lines.Add(Line("En tu PC", local));
+        lines.AddRange(row.Remotes.Select(x => Line("En " + x.Ref.Remote, x.Ref)));
+        try
+        {
+            foreach (var x in row.Remotes.Where(x => row.Local is not null && x.Ahead + x.Behind > 0))
+            {
+                var mine = $"refs/heads/{row.Local!.Name}";
+                var theirs = $"refs/remotes/{x.Ref.Full}";
+                foreach (var (count, has, lacks, title) in new[] { (x.Ahead, mine, theirs, $"Por subir a {x.Ref.Full}"), (x.Behind, theirs, mine, $"Por bajar de {x.Ref.Full}") })
+                {
+                    if (count == 0) continue;
+                    var commits = await _refs.OnlyInAsync(has, lacks, _closing.Token);
+                    lines.Add("");
+                    lines.Add($"{title} ({count}):");
+                    lines.AddRange(commits.Take(30).Select(c => $"    {c.ShortHash}  {c.Subject}  ({c.Author})"));
+                    if (count > 30) lines.Add($"    … y {count - 30} más");
+                }
+            }
+        }
+        catch (OperationCanceledException) { return; }
+        catch (Exception ex) { lines.Add("✗ " + ex.Message); }
+        if (!IsDisposed && version == _detailVersion) _detail.Text = string.Join(Environment.NewLine, lines);
     }
 
     private static string Date(GitRef r) => r.Date?.ToString("dd/MM/yyyy HH:mm") ?? "";
 
-    private static void Fill(ListView list, IEnumerable<GitRef> refs, Func<GitRef, string[]> cells)
+    private static void Fill<T>(ListView list, IEnumerable<T> rows, Func<T, string> key, Func<T, bool> bold, Func<T, string[]> cells) where T : class
     {
-        var selected = (list.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag as GitRef)?.Full;
+        var selected = list.SelectedItems.Cast<ListViewItem>().FirstOrDefault()?.Tag is T old ? key(old) : null;
         list.BeginUpdate();
         list.Items.Clear();
-        foreach (var r in refs)
+        foreach (var r in rows)
         {
             var item = new ListViewItem(cells(r)) { Tag = r };
-            if (r.Current) item.Font = new Font(list.Font, FontStyle.Bold);
+            if (bold(r)) item.Font = new Font(list.Font, FontStyle.Bold);
             list.Items.Add(item);
-            if (r.Full == selected) item.Selected = true;
+            if (key(r) == selected) item.Selected = true;
         }
         list.EndUpdate();
     }
@@ -170,8 +236,8 @@ public sealed class RefsForm : ThemedForm
     private async Task CreateAsync(GitRef? source)
     {
         var tag = OnTags;
-        var sources = RefsOf(_branches).Concat(RefsOf(_tags)).Select(r => r.Full).ToList();
-        var from = source?.Full ?? RefsOf(_branches).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        var sources = Branches.Concat(Tags).Select(r => r.Full).ToList();
+        var from = source?.Full ?? CurrentBranch;
 
         // Al traer una rama del servidor se propone su mismo nombre, si no existe ya en local.
         var suggested = "";
@@ -187,7 +253,9 @@ public sealed class RefsForm : ThemedForm
 
     private async Task SwitchAsync()
     {
-        if (Selected is { Remote: null } b) await RunAsync(ct => _refs.SwitchAsync(b.Name, ct));
+        if (SelectedRow is not { Current: false } row) return;
+        // La que solo está en el servidor se trae con su mismo nombre, enlazada con la de allí.
+        await RunAsync(ct => row.Local is { } b ? _refs.SwitchAsync(b.Name, ct) : _refs.CreateBranchAsync(row.Remotes[0].Ref.Name, row.Remotes[0].Ref.Full, true, ct));
     }
 
     private async Task MergeAsync()
@@ -218,7 +286,7 @@ public sealed class RefsForm : ThemedForm
     private async Task CompareAsync()
     {
         if (Selected is not { Current: false } r) return;
-        var current = RefsOf(_branches).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        var current = CurrentBranch;
         using var dlg = new CompareForm(_refs, current, r.Full);
         dlg.ShowDialog(this);
         if (!dlg.Changed) return;
@@ -235,7 +303,7 @@ public sealed class RefsForm : ThemedForm
             MessageBox.Show(this, "No hay ramas locales ya fusionadas en la actual.", "GitUpdater", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        var current = RefsOf(_branches).FirstOrDefault(b => b.Current)?.Full ?? "HEAD";
+        var current = CurrentBranch;
         using var dlg = new CleanupDialog(current, merged);
         if (dlg.ShowDialog(this) != DialogResult.OK || dlg.Chosen.Count == 0) return;
         var names = dlg.Chosen.Select(b => b.Name).ToList();
@@ -251,18 +319,19 @@ public sealed class RefsForm : ThemedForm
 
     private async Task PushAsync()
     {
-        if (Selected is not { Remote: null } r || DefaultRemote is not { } remote) return;
         var tag = OnTags;
+        if ((tag ? Selected : SelectedRow?.Local) is not { } r || DefaultRemote is not { } remote) return;
+        // Si a la rama solo le falta subir a otro remoto, va a ese.
+        if (SelectedRow is { } row && ServerCopies(row).FirstOrDefault(x => x.Ahead > 0) is { } pending) remote = pending.Ref.Remote!;
         if (!Confirm($"Se va a subir {(tag ? "el tag" : "la rama")} '{r.Name}' a {remote}.\n\n¿Continuar?", MessageBoxIcon.Question)) return;
         await RunAsync(ct => tag ? _refs.PushTagAsync(r.Name, remote, ct) : _refs.PushBranchAsync(r.Name, remote, ct));
     }
 
     private async Task DeleteAsync()
     {
-        if (Selected is not { Current: false } r) return;
-
         if (OnTags)
         {
+            if (Selected is not { } r) return;
             var onServer = DefaultRemote is { } rem && _serverTags?.Contains(r.Name) == true ? rem : null;
             using var dlg = new DeleteTagDialog(r.Name, onServer);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
@@ -275,20 +344,42 @@ public sealed class RefsForm : ThemedForm
             return;
         }
 
-        if (r.Remote is { } remote)
+        if (SelectedRow is not { } row) return;
+        var local = row.Current ? null : row.Local;
+        var copies = ServerCopies(row);
+
+        if (copies.Count == 0)
         {
-            if (!Confirm($"Se va a borrar la rama '{r.Name}' DEL SERVIDOR ({remote}).\n\nDesaparece para todos los que usen ese repositorio.\n" +
-                         $"Último commit: {r.Hash} {r.Subject}\n\n¿Borrarla?", MessageBoxIcon.Warning)) return;
-            await RunAsync(ct => _refs.DeleteRemoteBranchAsync(remote, r.Name, ct));
+            if (local is null || !Confirm($"Se va a borrar la rama local '{local.Name}'.\nÚltimo commit: {local.Hash} {local.Subject}\n\n¿Borrarla?", MessageBoxIcon.Question)) return;
+            await DeleteLocalAsync(local);
             return;
         }
 
-        if (!Confirm($"Se va a borrar la rama local '{r.Name}'.\nÚltimo commit: {r.Hash} {r.Subject}\n\n¿Borrarla?", MessageBoxIcon.Question)) return;
-        var outcome = await RunAsync(ct => _refs.DeleteBranchAsync(r.Name, force: false, ct));
+        if (local is null && copies.Count == 1)
+        {
+            var copy = copies[0];
+            var unseen = row.Local is not null && copy.Behind > 0 ? $"\nTiene {copy.Behind} commit(s) que no tienes en tu PC." : "";
+            if (!Confirm($"Se va a borrar la rama '{copy.Ref.Name}' DEL SERVIDOR ({copy.Ref.Remote}).\n\nDesaparece para todos los que usen ese repositorio.\n" +
+                         $"Último commit: {copy.Ref.Hash} {copy.Ref.Subject}{unseen}\n\n¿Borrarla?", MessageBoxIcon.Warning)) return;
+            await RunAsync(ct => _refs.DeleteRemoteBranchAsync(copy.Ref.Remote!, copy.Ref.Name, ct));
+            return;
+        }
+
+        using var ask = new DeleteBranchDialog(row.Name, local is not null, copies);
+        if (ask.ShowDialog(this) != DialogResult.OK) return;
+        // Primero el servidor: así, al borrar después la local, git avisa si sus commits no quedan en ningún sitio.
+        foreach (var remote in ask.Servers)
+            if (await RunAsync(ct => _refs.DeleteRemoteBranchAsync(remote, row.Name, ct)) is not { Ok: true }) return;
+        if (ask.DeleteLocal) await DeleteLocalAsync(local!);
+    }
+
+    private async Task DeleteLocalAsync(GitRef branch)
+    {
+        var outcome = await RunAsync(ct => _refs.DeleteBranchAsync(branch.Name, force: false, ct));
         if (outcome?.NotMerged != true) return;
-        if (!Confirm($"La rama '{r.Name}' tiene commits que no están fusionados: si la borras, pueden perderse.\n" +
-                     $"(Para recuperarla: git branch {r.Name} {r.Hash}, mientras git no limpie esos commits.)\n\n¿Borrarla de todas formas?", MessageBoxIcon.Warning)) return;
-        await RunAsync(ct => _refs.DeleteBranchAsync(r.Name, force: true, ct));
+        if (!Confirm($"La rama '{branch.Name}' tiene commits que no están fusionados: si la borras, pueden perderse.\n" +
+                     $"(Para recuperarla: git branch {branch.Name} {branch.Hash}, mientras git no limpie esos commits.)\n\n¿Borrarla de todas formas?", MessageBoxIcon.Warning)) return;
+        await RunAsync(ct => _refs.DeleteBranchAsync(branch.Name, force: true, ct));
     }
 
     /// <summary>Pregunta con «No» marcado por defecto.</summary>
@@ -381,6 +472,45 @@ public sealed class CleanupDialog : ThemedForm
         });
         var ok = DialogKit.Btn("Borrar las marcadas", DialogResult.OK);
         var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        AcceptButton = cancel;
+        CancelButton = cancel;
+        Controls.Add(body);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
+/// <summary>Qué borrar de una rama que está en más de un sitio. Por defecto, solo la del equipo.</summary>
+public sealed class DeleteBranchDialog : ThemedForm
+{
+    private readonly CheckBox _local = new() { AutoSize = true, Text = "En tu PC" };
+    private readonly List<(CheckBox Box, string Remote)> _servers = new();
+
+    public bool DeleteLocal => _local.Checked;
+    public IReadOnlyList<string> Servers => _servers.Where(s => s.Box.Checked).Select(s => s.Remote).ToList();
+
+    public DeleteBranchDialog(string name, bool local, IReadOnlyList<BranchRemote> copies)
+    {
+        DialogKit.Setup(this, "Borrar rama", new Size(560, 150 + 30 * (copies.Count + 1)));
+        _local.Enabled = _local.Checked = local;
+        if (!local) _local.Text = "En tu PC (es la rama actual o no la tienes)";
+        var options = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+        options.Controls.Add(new Label { Text = $"¿Dónde borrar la rama '{name}'?", AutoSize = true, Margin = new Padding(3, 0, 3, 8) });
+        options.Controls.Add(_local);
+        foreach (var x in copies)
+        {
+            var box = new CheckBox { AutoSize = true, UseMnemonic = false, Text = $"En el servidor ({x.Ref.Remote})" + (x.Behind > 0 ? $": tiene {x.Behind} commit(s) que no tienes" : "") };
+            _servers.Add((box, x.Ref.Remote!));
+            options.Controls.Add(box);
+        }
+        options.Controls.Add(new Label { Text = "Borrarla del servidor la quita para todos los que usen ese repositorio.", AutoSize = true, Margin = new Padding(3, 8, 3, 0) });
+
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
+        body.Controls.Add(options);
+        var ok = DialogKit.Btn("Borrar", DialogResult.OK);
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        void Update() => ok.Enabled = DeleteLocal || Servers.Count > 0;
+        foreach (var box in _servers.Select(s => s.Box).Prepend(_local)) box.CheckedChanged += (_, _) => Update();
+        Update();
         AcceptButton = cancel;
         CancelButton = cancel;
         Controls.Add(body);
