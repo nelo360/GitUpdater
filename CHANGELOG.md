@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.2.1
 
 - En «Ramas y tags», cada rama sale una sola vez, con dónde está (en tu PC, en el servidor o en ambos), cuántos commits van por subir o bajar y el detalle de los dos lados.
 - Se pueden revertir uno o varios commits desde «Ver historial y README»: se anulan con commits nuevos, sin borrar historial.
