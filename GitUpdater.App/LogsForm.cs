@@ -58,6 +58,19 @@ public sealed class LogsForm : ThemedForm
         delete.Click += (_, _) => Delete();
         folder.Click += (_, _) => Shell.OpenFolder(_dir);
         refresh.Click += (_, _) => Reload();
+        Menus.Attach(_files, menu =>
+        {
+            if (_files.SelectedItems.Count == 0) return;
+            menu.Add(export);
+            menu.Add(delete);
+            menu.Add(folder);
+        });
+        Menus.Attach(_lines, menu =>
+        {
+            var chosen = _lines.SelectedIndices.Cast<int>().Select(i => _shown[i]).ToList();
+            if (chosen.Count > 0) menu.Add(chosen.Count == 1 ? "Copiar la línea" : $"Copiar las {chosen.Count} líneas", () => Copy(chosen));
+            menu.Add("Copiar lo que se ve", () => Copy(_shown), _shown.Count > 0);
+        });
         CancelButton = close;
 
         Controls.Add(_split);

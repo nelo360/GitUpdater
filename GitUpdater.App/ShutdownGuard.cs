@@ -44,6 +44,7 @@ public sealed class ShutdownGuard : ThemedForm
         _list.Columns.Add("Cambios", 70, HorizontalAlignment.Right);
         _list.Columns.Add("Rama y archivos (doble clic)", 340);
         _list.ShowItemToolTips = true;
+        Menus.Attach(_list, menu => { if (_list.SelectedItems.Count > 0 && _list.SelectedItems[0].Tag is PendingWork p) menu.AddFolder(p.Repo); });
         _list.ItemActivate += (_, _) =>
         {
             if (_list.SelectedItems.Count > 0 && _list.SelectedItems[0].Tag is PendingWork p)

@@ -181,6 +181,32 @@ public sealed class WorkspaceForm : ThemedForm
             else if (e.Button == MouseButtons.Left && e.Node!.Tag is Entry { Folder: false } f) OpenFile(f.Relative, preview: true);
         };
         _tree.ContextMenuStrip = TreeMenu();
+        Menus.Attach(_changes, menu =>
+        {
+            if (_changes.SelectedItems.Count != 1 || _changes.SelectedItems[0] is not { Tag: FileChange f } item) return;
+            menu.Add("Comparar", async () => await OpenSelectedChangeAsync());
+            menu.Add(item.Checked ? "Desmarcar" : "Marcar", () => item.Checked = !item.Checked);
+            menu.Add(_blocks.Text!, _blocks.PerformClick, _blocks.Enabled);
+            menu.Add(_discard.Text!, _discard.PerformClick, _discard.Enabled);
+            menu.AddFile(_repo, f.Path);
+        });
+        Menus.Attach(_hits, menu =>
+        {
+            if (_hits.SelectedItems.Count != 1 || _hits.SelectedItems[0].Tag is not SearchHit hit) return;
+            menu.Add("Abrir", () => OpenHit(preview: false));
+            menu.Copy("Copiar la línea", hit.Text);
+            menu.AddFile(_repo, hit.Path);
+        });
+        Menus.Attach(_documents, menu =>
+        {
+            // Solo sobre las pestañas: el clic en el contenido también llega hasta aquí.
+            var at = _documents.PointToClient(Cursor.Position);
+            var index = Enumerable.Range(0, _documents.TabCount).FirstOrDefault(i => _documents.GetTabRect(i).Contains(at), -1);
+            if (index < 0) return;
+            var page = (DocumentPage)_documents.TabPages[index];
+            menu.Add("Cerrar", () => CloseDocument(page));
+            menu.Add("Cerrar las demás", () => { foreach (var other in _documents.TabPages.Cast<DocumentPage>().Where(p => p != page).ToList()) CloseDocument(other); }, _documents.TabCount > 1);
+        });
 
         // La lista de Windows cambia la casilla con el doble clic; aquí el doble clic solo abre.
         var doubleClick = false;
@@ -851,6 +877,7 @@ public sealed class HunkDialog : ThemedForm
         Controls.Add(new Label { Text = "Marca los bloques que entran en el commit. Lo demás sigue en el archivo, pendiente.", Dock = DockStyle.Top, Height = 28, Padding = new Padding(8, 6, 0, 0) });
         Controls.Add(DialogKit.Buttons(cancel, ok));
 
+        Menus.Attach(_list, menu => menu.AddChecks(_list));
         for (var i = 0; i < patch.Hunks.Count; i++)
             _list.Items.Add($"Bloque {i + 1}:  {patch.Hunks[i].Header}", selected.Contains(i));
         _list.SelectedIndexChanged += (_, _) =>

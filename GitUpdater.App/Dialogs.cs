@@ -41,6 +41,13 @@ public sealed class PushDialog : ThemedForm
         _commits.Columns.Add("Mensaje (doble clic para abrirlo)", 400);
         if (git is not null)
             CommitLinks.Attach(_commits, git, i => new CommitRef(_items[_list.SelectedIndex].Repo.Path, i.Text));
+        Menus.Attach(_list, menu =>
+        {
+            var index = _list.SelectedIndex;
+            if (index < 0) return;
+            menu.Add("Marcar solo este", () => { SetAll(false); _list.SetItemChecked(index, true); });
+            menu.AddFolder(_items[index].Repo.Path);
+        });
         HandleCreated += (_, _) => split.SplitterDistance = Math.Max(120, split.Width * 2 / 5);
 
         var cancel = new Button { Text = "Cancelar", AutoSize = true, Padding = new Padding(10, 2, 10, 2), DialogResult = DialogResult.Cancel };
@@ -549,6 +556,14 @@ public sealed class CommitDialog : ThemedForm
             discard.Enabled = _files.Items.Count > 0;
         };
 
+        Menus.Attach(_files, menu =>
+        {
+            if (Current() is not { } f) return;
+            menu.Add(view);
+            menu.Add(discard);
+            menu.AddFile(_repoPath, f.Path);
+        });
+        Menus.Attach(_files, menu => menu.AddChecks(_files));
         var ok = DialogKit.Btn("Hacer commit");
         var cancel = DialogKit.Btn("Cerrar", DialogResult.Cancel);
         ok.Click += (_, _) =>

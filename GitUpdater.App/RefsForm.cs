@@ -105,6 +105,16 @@ public sealed class RefsForm : ThemedForm
         _cleanup.Click += async (_, _) => await CleanupAsync();
         _fetch.Click += (_, _) => Loading = LoadAsync(fetch: true);
         foreach (var list in new[] { _branches, _tags })
+            Menus.Attach(list, menu =>
+            {
+                if (list.SelectedItems.Count == 0 || _busy) return;
+                if (!OnTags) { menu.Add(_switch); menu.Add(_merge); menu.Add(_compare); }
+                menu.Add(_push);
+                menu.Add(_copy);
+                menu.Add(_delete);
+                menu.Copy(OnTags ? "Copiar nombre del tag" : "Copiar nombre de la rama", list.SelectedItems[0].Tag is BranchRow row ? row.Name : ((GitRef)list.SelectedItems[0].Tag!).Name);
+            });
+        foreach (var list in new[] { _branches, _tags })
             CommitLinks.Attach(list, refs.Runner, i => i.Tag is BranchRow row ? new CommitRef(refs.Repo, row.Newest.Hash) : new CommitRef(refs.Repo, ((GitRef)i.Tag!).Hash, TagName: ((GitRef)i.Tag!).Name), () => { Changed = true; Loading = LoadAsync(fetch: false); });
         Shown += (_, _) => Loading = LoadAsync(fetch: true);
         FormClosing += (_, e) =>
@@ -582,6 +592,11 @@ public sealed class CleanupDialog : ThemedForm
         _branches = branches;
         DialogKit.Setup(this, "Limpiar ramas fusionadas", new Size(560, 360));
         foreach (var b in branches) _list.Items.Add($"{b.Name}   ({b.Hash} {b.Subject})", true);
+        Menus.Attach(_list, menu =>
+        {
+            if (_list.SelectedIndex >= 0) menu.Copy("Copiar nombre de la rama", _branches[_list.SelectedIndex].Name);
+            menu.AddChecks(_list);
+        });
         var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
         body.Controls.Add(_list);
         body.Controls.Add(new Label

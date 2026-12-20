@@ -272,6 +272,7 @@ static class UiSnapshots
             for (var i = 0; i < 200 && !rows.Loading.IsCompleted; i++) Pump();
             Find<ListView>(rows)!.Items.Cast<ListViewItem>().First(x => x.Text.StartsWith("●")).Selected = true;
             for (var i = 0; i < 100; i++) Pump();
+            Environment.SetEnvironmentVariable("UI_OUT", outDir);
             Save(rows, Path.Combine(outDir, "22b-ramas-filas.png"));
             for (var i = 0; i < 200 && !rows.Checking.IsCompleted; i++) Pump();
             Find<TabControl>(rows)!.SelectedIndex = 2;
@@ -689,6 +690,37 @@ static class UiSnapshots
         f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
         bmp.Save(path, ImageFormat.Png);
         Console.WriteLine("Guardado " + path);
+        OpenMenus(f, f, Path.GetFileNameWithoutExtension(path));
+    }
+
+    /// <summary>Abre el menú del botón derecho de cada lista de la ventana y dice qué ofrece.</summary>
+    static void OpenMenus(Form form, Control parent, string name)
+    {
+        foreach (Control c in parent.Controls)
+        {
+            if (c.Visible && c.ContextMenuStrip is { } menu && c is ListView or ListBox or TreeView)
+            {
+                if (c is ListView { SelectedIndices.Count: 0 } list && (list.VirtualMode ? list.VirtualListSize : list.Items.Count) > 0) list.SelectedIndices.Add(0);
+                if (c is ListBox { SelectedIndex: < 0, Items.Count: > 0 } box) box.SelectedIndex = 0;
+                if (c is TreeView { SelectedNode: null, Nodes.Count: > 0 } tree) tree.SelectedNode = tree.Nodes[0];
+                Application.DoEvents();
+                menu.Show(c, new Point(40, 30));
+                Application.DoEvents();
+                if (menu.Visible)
+                {
+                    Console.WriteLine($"Menu {name} {c.GetType().Name}: " + string.Join(" | ", menu.Items.Cast<ToolStripItem>()
+                        .Select(i => i is ToolStripSeparator ? "-" : i.Enabled ? i.Text : $"({i.Text})")));
+                    if (name == "22b-ramas-filas")
+                    {
+                        using var shot = new Bitmap(menu.Width, menu.Height);
+                        menu.DrawToBitmap(shot, new Rectangle(Point.Empty, menu.Size));
+                        shot.Save(Path.Combine(Environment.GetEnvironmentVariable("UI_OUT")!, "22e-menu.png"), ImageFormat.Png);
+                    }
+                    menu.Close();
+                }
+            }
+            OpenMenus(form, c, name);
+        }
     }
 
     static T? Find<T>(Control parent, Func<T, bool> match) where T : Control

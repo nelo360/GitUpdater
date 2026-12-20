@@ -77,6 +77,12 @@ public sealed class SshKeysForm : ThemedForm
             dlg.ShowDialog(this);
         };
 
+        Menus.Attach(_keys, menu =>
+        {
+            if (Key is not { } key) return;
+            menu.Add(_copy);
+            menu.Add("Mostrar en la carpeta", () => Menus.Reveal(key.PrivatePath + ".pub"));
+        });
         _server.SelectedIndex = 0;
         Reload(null);
     }

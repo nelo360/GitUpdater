@@ -90,6 +90,8 @@ Si **dejas el ratón encima** de la fila, se ve un resumen que desaparece al sal
 
 **Información del repositorio.** Arriba de esa ventana se ve el servidor, el proyecto, si es público o privado y el protocolo, con botones para abrirlo en la web y copiar la dirección. La pestaña **Información** reúne los remotos, commits, autores, tamaño del historial, LFS, submódulos y con qué nombre firmas. Para saber si es público, la aplicación pregunta al servidor **sin tus credenciales** (la respuesta se guarda una semana; **Consultar el servidor** vuelve a preguntar).
 
+**Botón derecho.** Las listas tienen un menú con lo que se puede hacer sobre lo señalado. En cualquier lista de commits: abrirlo, copiar el hash o el mensaje, verlo en la web y crear una rama o un tag desde él. En las listas de archivos: mostrarlo en la carpeta y copiar la ruta.
+
 En **Ramas y tags**, abrir un tag enseña su mensaje, si está subido y los commits desde el tag anterior. En la ventana de un commit, los nombres de sus tags también se pueden pulsar.
 
 ## Botones y menús

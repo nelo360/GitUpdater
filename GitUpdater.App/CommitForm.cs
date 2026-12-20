@@ -18,6 +18,55 @@ public static class CommitLinks
         {
             if (ItemOf(list) is { } item && of(item) is { } commit && Open(list.FindForm()!, git, commit)) changed?.Invoke();
         };
+        Menus.Attach(list, menu => Fill(menu, list, git, of, changed));
+    }
+
+    private static void Fill(ContextMenuStrip menu, ListView list, GitRunner git, Func<ListViewItem, CommitRef?> of, Action? changed)
+    {
+        var chosen = list.SelectedIndices.Cast<int>().Select(i => of(list.Items[i])).OfType<CommitRef>().ToList();
+        if (chosen.Count == 0) return;
+        var commit = chosen[0];
+        var form = list.FindForm()!;
+        var tag = commit.TagName is not null;
+
+        if (chosen.Count == 1) menu.Add(tag ? "Abrir el tag" : "Abrir el commit", () => { if (Open(form, git, commit)) changed?.Invoke(); });
+        menu.Add(chosen.Count == 1 ? "Copiar hash" : $"Copiar los {chosen.Count} hashes", async () =>
+        {
+            var hashes = new List<string>();
+            foreach (var c in chosen)
+            {
+                var full = await git.RunAsync(c.Repo, new[] { "rev-parse", c.Hash + "^{commit}" });
+                hashes.Add(full.Ok ? full.Text : c.Hash);
+            }
+            Menus.Put(string.Join(Environment.NewLine, hashes));
+        });
+        if (chosen.Count > 1) return;
+        menu.Add("Copiar mensaje", async () => Menus.Put((await git.RunAsync(commit.Repo, new[] { "log", "-1", "--format=%B", commit.Hash, "--" })).Text));
+        menu.Add("Abrir en la web", async () =>
+        {
+            var url = commit.ExploredUrl ?? (await new RepoSetup(git).GetRemoteAsync(commit.Repo))?.Url;
+            var full = (await git.RunAsync(commit.Repo, new[] { "rev-parse", commit.Hash + "^{commit}" })).Text;
+            if (url is null || RemoteUrl.ToWebUrl(url) is not { } web) { DialogKit.Warn(form, "El remoto de este repositorio no tiene página web."); return; }
+            Process.Start(new ProcessStartInfo(RemoteUrl.CommitPage(web, full)) { UseShellExecute = true });
+        });
+
+        if (commit.ExploredUrl is not null) return;
+        menu.Add("Crear rama desde aquí…", async () => { if (await CreateAsync(form, git, commit, tag: false)) changed?.Invoke(); });
+        if (!tag) menu.Add("Crear tag aquí…", async () => { if (await CreateAsync(form, git, commit, tag: true)) changed?.Invoke(); });
+    }
+
+    private static async Task<bool> CreateAsync(Form owner, GitRunner git, CommitRef commit, bool tag)
+    {
+        var refs = new RefManager(git, commit.Repo);
+        var remotes = await refs.RemotesAsync();
+        var remote = remotes.Contains("origin") ? "origin" : remotes.FirstOrDefault();
+        using var dlg = new NewRefDialog(tag, false, "", commit.Hash, new[] { commit.Hash }, remote);
+        if (dlg.ShowDialog(owner) != DialogResult.OK) return false;
+        var outcome = tag
+            ? await refs.CreateTagAsync(dlg.RefName, dlg.From, dlg.Message, dlg.Extra ? remote : null)
+            : await refs.CreateBranchAsync(dlg.RefName, dlg.From, dlg.Extra);
+        DialogKit.Warn(owner, outcome.Message);
+        return outcome.Ok;
     }
 
     private static ListViewItem? ItemOf(ListView list) =>
@@ -126,6 +175,12 @@ public sealed class CommitForm : ThemedForm
             PreferredMessageHeight = _message.Height;
             MessageHeightChosen?.Invoke(_message.Height);
         };
+        Menus.Attach(_files, menu =>
+        {
+            if (_files.SelectedItems.Count == 0 || _files.SelectedItems[0].Tag is not CommitFile file) return;
+            if (_commit.ExploredUrl is null) menu.AddFile(_commit.Repo, file.Path);
+            else menu.Copy("Copiar ruta dentro del repositorio", file.Path);
+        });
         _files.SelectedIndexChanged += (_, _) => ShowFile();
         _refs.LinkClicked += (_, e) => Changed |= CommitLinks.Open(this, _git, _commit with { TagName = (string)e.Link!.LinkData! });
         _copy.Click += (_, _) => Clipboard.SetText(_details!.Hash);

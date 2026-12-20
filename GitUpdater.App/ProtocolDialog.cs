@@ -31,6 +31,12 @@ public sealed class ProtocolDialog : ThemedForm
         Controls.Add(_list);
         Controls.Add(_status);
         Controls.Add(DialogKit.Buttons(close, _apply));
+        Menus.Attach(_list, menu =>
+        {
+            if (_list.SelectedItems.Count == 0 || _list.SelectedItems[0].Tag is not Change c) return;
+            menu.AddFolder(c.Repo);
+            menu.Copy("Copiar la dirección nueva", c.Url);
+        });
         Shown += (_, _) => Loading = LoadAsync();
     }
 

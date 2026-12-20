@@ -463,6 +463,7 @@ public sealed class MainForm : ThemedForm
         };
         // Al agrandar la consola se respeta el detalle y queda sitio para algunas filas.
         _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detailPanel.Height + 150;
+        Menus.Attach(_history, menu => { if (_history.SelectedItems.Count > 0) menu.Copy("Copiar el detalle", _historyDetail.Text); });
         _history.SelectedIndexChanged += (_, _) => ShowHistoryDetail();
         if (_c.Git is { } runner)
             CommitLinks.Attach(_commits, runner, i => new CommitRef(_commitsOf, i.Text), async () => await RefreshRowAsync(_commitsOf));

@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Menú con el botón derecho en las listas de toda la aplicación: ramas, tags, commits, archivos, stash, registros, ajustes y explorador.
 - «Ramas y tags» muestra el servidor, el proyecto y si es público o privado, y tiene una pestaña «Información» con los datos del repositorio.
 
 ## 0.2.1

@@ -148,6 +148,12 @@ public sealed class SettingsForm : ThemedForm
                 _folders.Items.Add(dlg.SelectedPath);
         };
         remove.Click += (_, _) => { if (_folders.SelectedIndex >= 0) _folders.Items.RemoveAt(_folders.SelectedIndex); };
+        Menus.Attach(_folders, menu =>
+        {
+            if (_folders.SelectedItem is not string chosen) return;
+            menu.AddFolder(chosen);
+            menu.Add(remove);
+        });
         reset.Click += (_, _) =>
         {
             _folders.Items.Clear();
@@ -198,6 +204,13 @@ public sealed class SettingsForm : ThemedForm
         }
         drop.Click += (_, _) => Drop();
         clear.Click += (_, _) => { _exclusions.Items.Clear(); drop.Enabled = false; };
+        Menus.Attach(_exclusions, menu =>
+        {
+            if (_exclusions.SelectedItem is not string chosen) return;
+            menu.Copy("Copiar", chosen);
+            menu.Add(drop);
+            menu.Add(clear);
+        });
         _exclusions.SelectedIndexChanged += (_, _) => drop.Enabled = _exclusions.SelectedIndex >= 0;
         _exclusions.KeyDown += (_, e) => { if (e.KeyCode == Keys.Delete) Drop(); };
 

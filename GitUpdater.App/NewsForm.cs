@@ -42,6 +42,7 @@ public sealed class NewsForm : ThemedForm
 
         _period.SelectedIndexChanged += (_, _) => Loading = LoadAsync();
         CommitLinks.Attach(_list, news.Runner, i => i.Tag is NewsItem n ? new CommitRef(n.Repo, n.Commit.Hash) : null);
+        Menus.Attach(_list, menu => { if (_list.SelectedItems.Count > 0 && _list.SelectedItems[0].Tag is NewsItem n) menu.AddFolder(n.Repo); });
         Shown += (_, _) => Loading = LoadAsync();
         FormClosed += (_, _) => _closing.Cancel();
     }

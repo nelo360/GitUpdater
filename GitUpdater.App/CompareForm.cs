@@ -46,6 +46,7 @@ public sealed class CompareForm : ThemedForm
         _tabs.SelectedIndexChanged += (_, _) => UpdateButtons();
         _incoming.SelectedIndexChanged += (_, _) => UpdateButtons();
         _mine.SelectedIndexChanged += (_, _) => UpdateButtons();
+        Menus.Attach(_incoming, menu => { if (_incoming.SelectedItems.Count > 0) menu.Add(_pick); });
         foreach (var list in new[] { _incoming, _mine })
             CommitLinks.Attach(list, refs.Runner, i => new CommitRef(refs.Repo, ((CommitInfo)i.Tag!).Hash));
         _view.Click += (_, _) => { if (Selected is { } c) CommitLinks.Open(this, _refs.Runner, new CommitRef(_refs.Repo, c.Hash)); };

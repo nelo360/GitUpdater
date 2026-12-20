@@ -53,6 +53,15 @@ public sealed class StashForm : ThemedForm
                 "GitUpdater", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
             if (sure) await RunAsync(() => _stash.DropAsync(e));
         };
+        Menus.Attach(_list, menu =>
+        {
+            if (Selected is not { } e) return;
+            menu.Add(_view);
+            menu.Add(_apply);
+            menu.Add(_pop);
+            menu.Add(_drop);
+            menu.Copy("Copiar descripción", e.Message);
+        });
         Shown += (_, _) => Loading = LoadAsync();
         FormClosing += (_, e) => { if (_busy && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
         UpdateButtons();

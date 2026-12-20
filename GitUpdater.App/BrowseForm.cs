@@ -76,10 +76,6 @@ public sealed class BrowseForm : ThemedForm
         if (repo.Url is null)
         {
             searchBar.Controls.Add(_revert);
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Revertir…", null, async (_, _) => await RevertAsync());
-            menu.Opening += (_, e) => e.Cancel = _list.SelectedIndices.Count == 0;
-            _list.ContextMenuStrip = menu;
         }
         _revert.Click += async (_, _) => await RevertAsync();
         _historyPage.Controls.Add(split);
@@ -100,6 +96,7 @@ public sealed class BrowseForm : ThemedForm
         _list.SelectedIndexChanged += async (_, _) => { if (_list.SelectedIndices.Count > 0) await ShowCommitAsync(_shown[_list.SelectedIndices[0]].Hash); };
         _changes.Click += (_, _) => { if (SelectedCommit is { } c) CommitLinks.Open(this, _repo.Runner, c); };
         CommitLinks.Attach(_list, repo.Runner, _ => SelectedCommit, () => Loading = LoadAsync(fetch: false));
+        if (repo.Url is null) Menus.Attach(_list, menu => { if (_list.SelectedIndices.Count > 0) menu.Add("Revertir…", async () => await RevertAsync(), _revert.Enabled); });
         _list.Resize += (_, _) => _list.Columns[2].Width = Math.Max(200, _list.ClientSize.Width - 130 - 160 - 80);
         _readme.LinkClicked += (_, e) => OpenLink(e.LinkText);
         Shown += (_, _) => Loading = LoadAsync(fetch: true);

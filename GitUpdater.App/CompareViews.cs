@@ -226,6 +226,15 @@ public sealed class CompareFoldersForm : ThemedForm
         Controls.Add(names);
         Controls.Add(bar);
         _onlyDifferent.CheckedChanged += (_, _) => Fill();
+        Menus.Attach(_tree, menu =>
+        {
+            if (_tree.SelectedNode is not { } node) return;
+            if (node.Tag is not FolderEntry entry) { menu.Add("Expandir todo", node.ExpandAll); menu.Add("Contraer", () => node.Collapse()); return; }
+            menu.Add("Comparar", () => Open(node), entry.State != EntryState.Unreadable);
+            if (entry.State != EntryState.OnlyRight) menu.Add("Mostrar el de la izquierda en la carpeta", () => Menus.Reveal(Path.Combine(_left, entry.Path)));
+            if (entry.State != EntryState.OnlyLeft) menu.Add("Mostrar el de la derecha en la carpeta", () => Menus.Reveal(Path.Combine(_right, entry.Path)));
+            menu.Copy("Copiar ruta", entry.Path);
+        });
         _tree.NodeMouseDoubleClick += (_, e) => Open(e.Node!);
         _tree.KeyDown += (_, e) => { if (e.KeyCode == Keys.Enter && _tree.SelectedNode is { } node) { Open(node); e.SuppressKeyPress = true; } };
         Shown += (_, _) => Loading = LoadAsync();

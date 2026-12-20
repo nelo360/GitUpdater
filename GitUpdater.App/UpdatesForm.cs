@@ -29,6 +29,12 @@ public sealed class UpdatesForm : ThemedForm
         Controls.Add(_list);
         Controls.Add(_status);
         Controls.Add(DialogKit.Buttons(close, _update, again));
+        Menus.Attach(_list, menu =>
+        {
+            if (Selected is not { } p) return;
+            menu.Add(_update);
+            menu.Copy("Copiar versiones", $"{p.Name}: instalada {p.Installed ?? "—"}, última {p.Latest ?? "—"}");
+        });
         Shown += async (_, _) => { if (known is null) await LoadAsync(); else Fill(known); };
     }
 
