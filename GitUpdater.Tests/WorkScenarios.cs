@@ -25,6 +25,7 @@ static partial class Tests
         await CommitSelectionScenarios(git);
         await MergeScenarios(git);
         await CompareScenarios(git);
+        await RevertScenarios(git);
         await CleanupScenarios(git);
         await StashScenarios(git);
         await UndoScenarios(git);
@@ -96,6 +97,62 @@ static partial class Tests
         var head = G(repo, "rev-parse", "HEAD");
         var clash = await m.CherryPickAsync(incoming[0].Hash);
         Check("si choca no cambia nada", !clash.Ok && G(repo, "rev-parse", "HEAD") == head && G(repo, "status", "--porcelain") == "", clash.Message);
+    }
+
+    static async Task RevertScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nRevertir commits");
+        var repo = WorkRepo("revertir");
+        var m = new RefManager(git, repo);
+        string Head() => G(repo, "rev-parse", "HEAD");
+        bool Clean() => G(repo, "status", "--porcelain", "--untracked-files=no") == "" && !File.Exists(Path.Combine(repo, ".git", "REVERT_HEAD"))
+            && !Directory.Exists(Path.Combine(repo, ".git", "sequencer"));
+        string Read(string name) => File.ReadAllText(Path.Combine(repo, name)).Replace("\r", "");
+        string Hash(string subject) => G(repo, "log", "--all", "--format=%H", "--fixed-strings", "--grep=" + subject);
+
+        Commit(repo, "x.txt", "1\n", "crea x");
+        Commit(repo, "x.txt", "1\n2\n", "añade dos");
+        Commit(repo, "y.txt", "y\n", "crea y");
+        Commit(repo, "x.txt", "1\n2\n3\n", "añade tres");
+
+        var preview = await m.PreviewRevertAsync(new[] { Hash("añade dos"), Hash("añade tres") });
+        Check("ordena del más nuevo al más antiguo", preview.Problem is null && preview.Commits.Select(c => c.Subject).SequenceEqual(new[] { "añade tres", "añade dos" }), preview.Problem ?? "");
+
+        var head = Head();
+        var one = await m.RevertAsync(new[] { Hash("crea y") }, single: false);
+        Check("revierte un commit intermedio con un commit nuevo", one.Ok && !File.Exists(Path.Combine(repo, "y.txt")) && G(repo, "rev-parse", "HEAD~1") == head && Clean(), one.Message);
+
+        head = Head();
+        var two = await m.RevertAsync(new[] { Hash("añade dos"), Hash("añade tres") }, single: false);
+        Check("varios: un commit por cada uno", two.Ok && Read("x.txt") == "1\n" && G(repo, "rev-parse", "HEAD~2") == head && Clean(), two.Message);
+
+        G(repo, "reset", "-q", "--hard", head);
+        var joined = await m.RevertAsync(new[] { Hash("añade dos"), Hash("añade tres") }, single: true);
+        Check("varios: un solo commit", joined.Ok && Read("x.txt") == "1\n" && G(repo, "rev-parse", "HEAD~1") == head && Clean()
+            && G(repo, "log", "-1", "--format=%s") == "Revertir 2 commits", joined.Message);
+
+        G(repo, "reset", "-q", "--hard", head);
+        foreach (var single in new[] { false, true })
+        {
+            // El primero se puede anular; el segundo choca con «añade dos».
+            var clash = await m.RevertAsync(new[] { Hash("añade tres"), Hash("crea x") }, single);
+            Check($"si uno choca no cambia nada ({(single ? "uno solo" : "por separado")})", !clash.Ok && clash.Message.Contains("x.txt") && Head() == head
+                && Read("x.txt") == "1\n2\n3\n" && Clean(), clash.Message);
+        }
+
+        File.WriteAllText(Path.Combine(repo, "x.txt"), "a medias\n");
+        var dirty = await m.RevertAsync(new[] { Hash("añade tres") }, single: false);
+        Check("con cambios sin commit no empieza", !dirty.Ok && Read("x.txt") == "a medias\n" && Head() == head, dirty.Message);
+        G(repo, "checkout", "-q", "--", "x.txt");
+
+        G(repo, "switch", "-q", "-c", "aparte");
+        Commit(repo, "z.txt", "z\n", "solo aparte");
+        G(repo, "switch", "-q", "main");
+        var outside = await m.PreviewRevertAsync(new[] { Hash("solo aparte") });
+        Check("rechaza commits que no están en la rama", outside.Problem?.Contains("no está en tu rama") == true, outside.Problem ?? "");
+        G(repo, "merge", "-q", "--no-ff", "-m", "la fusión", "aparte");
+        var merged = await m.PreviewRevertAsync(new[] { Hash("la fusión") });
+        Check("rechaza las fusiones", merged.Problem?.Contains("es una fusión") == true, merged.Problem ?? "");
     }
 
     static async Task StashScenarios(GitRunner git)

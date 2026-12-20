@@ -12,6 +12,9 @@ public sealed record GitRef(string Name, string? Remote, string Hash, string Ups
 /// <param name="NotMerged">No se borró porque tiene commits que no están en ningún otro sitio: hace falta forzarlo.</param>
 public sealed record RefOutcome(bool Ok, string Message, bool NotMerged = false);
 
+/// <summary>Lo que se va a revertir, ya ordenado; o por qué no se puede.</summary>
+public sealed record RevertPreview(string? Problem, string Branch, List<CommitInfo> Commits);
+
 /// <summary>Qué pasaría al fusionar otra rama en la actual.</summary>
 public sealed record MergePreview(string Current, int Commits, bool FastForward, IReadOnlyList<string> Conflicts, string? Problem = null);
 
@@ -184,6 +187,79 @@ public sealed class RefManager
         if (res.Ok) return new(true, "Commit copiado a la rama actual.");
         if ((await Git(ct, "rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD")).Ok) await Git(ct, "cherry-pick", "--abort");
         return new(false, "No se pudo traer el commit (no se ha cambiado nada). Puede que chocara con lo que ya tienes o que ya esté.\n" + res.Message);
+    }
+
+    // ── Revertir commits ─────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Comprueba que los commits se puedan anular en la rama actual y los ordena del más nuevo al más antiguo,
+    /// que es como menos chocan. No cambia nada.
+    /// </summary>
+    public async Task<RevertPreview> PreviewRevertAsync(IReadOnlyList<string> hashes, CancellationToken ct = default)
+    {
+        static RevertPreview No(string why) => new(why, "", new());
+        if (hashes.Count == 0) return No("No hay ningún commit seleccionado.");
+        var branch = await Git(ct, "symbolic-ref", "--quiet", "--short", "HEAD");
+        if (!branch.Ok) return No("No estás en ninguna rama (HEAD suelto). Cambia a una rama antes de revertir.");
+        if ((await Git(ct, "--no-optional-locks", "status", "--porcelain", "--untracked-files=no")).Text.Length > 0)
+            return No("Hay cambios sin commit (o una fusión a medias). Haz commit o guárdalos antes de revertir.");
+
+        var order = (await Git(ct, "rev-list", "--topo-order", "HEAD")).Lines.ToList();
+        var chosen = new List<(int Index, CommitInfo Commit)>();
+        foreach (var hash in hashes.Distinct())
+        {
+            var log = await Git(ct, "log", "-1", "--format=%H%x1f%h%x1f%an%x1f%aI%x1f%P%x1f%s", hash, "--");
+            var f = log.Text.Split('\u001f');
+            if (!log.Ok || f.Length < 6) return No($"No se encuentra el commit {hash}.");
+            var index = order.IndexOf(f[0]);
+            if (index < 0)
+                return No($"El commit {f[1]} «{f[5]}» no está en tu rama '{branch.Text}'. Si es del servidor, actualiza antes el repositorio.");
+            if (f[4].Contains(' ')) return No($"El commit {f[1]} «{f[5]}» es una fusión: no se puede revertir desde aquí.");
+            chosen.Add((index, new CommitInfo(f[0], f[1], f[2], DateTimeOffset.Parse(f[3], System.Globalization.CultureInfo.InvariantCulture), false, f[5])));
+        }
+        return new(null, branch.Text, chosen.OrderBy(x => x.Index).Select(x => x.Commit).ToList());
+    }
+
+    /// <summary>
+    /// Crea commits nuevos que anulan los indicados: uno por cada uno o, con <paramref name="single"/>, uno con todo.
+    /// Si alguno choca, se deshace la operación entera. No sube nada.
+    /// </summary>
+    public async Task<RefOutcome> RevertAsync(IReadOnlyList<string> hashes, bool single, CancellationToken ct = default)
+    {
+        var preview = await PreviewRevertAsync(hashes, ct);
+        if (preview.Problem is not null) return new(false, preview.Problem);
+        var commits = preview.Commits;
+        single &= commits.Count > 1;
+        var start = (await Git(ct, "rev-parse", "HEAD")).Text;
+
+        // De uno en uno, para poder decir cuál ha chocado.
+        foreach (var c in commits)
+        {
+            var res = single ? await Git(ct, "revert", "--no-commit", c.Hash) : await Git(ct, "revert", "--no-edit", c.Hash);
+            if (res.Ok) continue;
+            var clashes = (await Git(ct, "diff", "--name-only", "--diff-filter=U")).Lines.ToList();
+            return await UndoRevertAsync(start, $"No se ha revertido nada. Ha fallado {c.ShortHash} «{c.Subject}»" +
+                (clashes.Count > 0 ? ", porque chocan estos archivos con cambios posteriores:\n" + string.Join("\n", clashes)
+                    : ". Puede que ya estuviera anulado.\n" + res.Message), ct);
+        }
+
+        if (single)
+        {
+            var message = $"Revertir {commits.Count} commits\n\n" + string.Join("\n", commits.Select(c => $"- {c.ShortHash} {c.Subject}"));
+            var res = await Git(ct, "commit", "-m", message);
+            if (!res.Ok) return await UndoRevertAsync(start, "No se ha revertido nada: no se pudo crear el commit (puede que entre todos no cambien nada).\n" + res.Message, ct);
+            await Git(ct, "revert", "--quit");
+        }
+        return new(true, commits.Count == 1 ? $"Revertido {commits[0].ShortHash} «{commits[0].Subject}» con un commit nuevo. Falta subirlo."
+            : $"Revertidos {commits.Count} commits en '{preview.Branch}' con {(single ? "un commit nuevo" : "un commit por cada uno")}. Falta subirlo.");
+    }
+
+    /// <summary>Deja la rama y los archivos como antes de empezar. Antes se ha comprobado que no había cambios.</summary>
+    private async Task<RefOutcome> UndoRevertAsync(string start, string why, CancellationToken ct)
+    {
+        await Git(ct, "revert", "--abort");
+        await Git(ct, "reset", "--merge", start);
+        return new(false, why);
     }
 
     // ── Tags ─────────────────────────────────────────────────────────────────────

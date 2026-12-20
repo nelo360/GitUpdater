@@ -204,6 +204,14 @@ static class UiSnapshots
             for (var i = 0; i < 10; i++) Pump();
             Save(browse, Path.Combine(outDir, "11-commits.png"));
         }
+        var toRevert = Task.Run(async () =>
+        {
+            var m = new RefManager(controller.Git!, sample);
+            var last = Tests.Git(sample, new[] { "log", "-2", "--format=%H" }).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return await m.PreviewRevertAsync(last);
+        }).GetAwaiter().GetResult();
+        using (var revert = new RevertDialog("ejemplo", toRevert))
+        { Show(revert); Save(revert, Path.Combine(outDir, "11b-revertir.png")); }
         G("branch", "desarrollo"); G("tag", "-a", "-m", "Primera entrega", "v1.0");
         using (var refs = new RefsForm(new RefManager(controller.Git!, sample)))
         {

@@ -943,7 +943,18 @@ public sealed class MainForm : ThemedForm
             MessageBox.Show(this, "No se encuentra git.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
-        new BrowseForm(create(git)) { CloneRequested = CloneAsync }.Show();
+        new BrowseForm(create(git)) { CloneRequested = CloneAsync, Reverted = async path => await RecheckAsync(path) }.Show();
+    }
+
+    /// <summary>Vuelve a mirar un repositorio que otra ventana ha cambiado.</summary>
+    private async Task RecheckAsync(string repo)
+    {
+        if (IsDisposed || IsBusy) return;
+        await RunActionAsync($"Comprobar ({Shell.Name(repo)})", async ct =>
+        {
+            await _c.CheckRepoAsync(repo, ct);
+            return new ActionOutcome(true, "");
+        });
     }
 
     /// <summary>

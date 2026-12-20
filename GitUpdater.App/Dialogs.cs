@@ -360,6 +360,48 @@ public sealed class NewRepoDialog : ThemedForm
 }
 
 /// <summary>Asigna, cambia o quita los repositorios remotos.</summary>
+public sealed class RevertDialog : ThemedForm
+{
+    private readonly RadioButton _each = new() { Text = "Un commit por cada uno (se ve qué se deshizo)", AutoSize = true, Checked = true };
+    private readonly RadioButton _one = new() { Text = "Un solo commit con todo", AutoSize = true };
+
+    public bool Single => _one.Checked;
+
+    public RevertDialog(string repoName, RevertPreview preview)
+    {
+        DialogKit.Setup(this, "Revertir commits — " + repoName, new Size(620, 400));
+        var count = preview.Commits.Count;
+        var info = new Label
+        {
+            Text = $"Se anularán los cambios de {(count == 1 ? "este commit" : $"estos {count} commits")} en la rama '{preview.Branch}' " +
+                   "creando un commit nuevo. No se borra historial ni se sube nada.",
+            Dock = DockStyle.Top, AutoSize = true, MaximumSize = new Size(596, 0), Padding = new Padding(0, 0, 0, 8),
+        };
+        if (count > 1) info.Text = info.Text.Replace("creando un commit nuevo", "con commits nuevos");
+
+        var list = new ListView { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HeaderStyle = ColumnHeaderStyle.Nonclickable };
+        list.Columns.Add("Commit", 80);
+        list.Columns.Add("Mensaje", 370);
+        list.Columns.Add("Autor", 120);
+        foreach (var c in preview.Commits) list.Items.Add(new ListViewItem(new[] { c.ShortHash, c.Subject, c.Author }));
+
+        var options = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.TopDown, AutoSize = true, Padding = new Padding(0, 8, 0, 0), Visible = count > 1 };
+        options.Controls.AddRange(new Control[] { _each, _one });
+
+        var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 12, 12, 0) };
+        body.Controls.Add(list);
+        body.Controls.Add(info);
+        body.Controls.Add(options);
+
+        var ok = DialogKit.Btn("Revertir", DialogResult.OK);
+        var cancel = DialogKit.Btn("Cancelar", DialogResult.Cancel);
+        AcceptButton = ok;
+        CancelButton = cancel;
+        Controls.Add(body);
+        Controls.Add(DialogKit.Buttons(cancel, ok));
+    }
+}
+
 public sealed class RemoteDialog : ThemedForm
 {
     private readonly ComboBox _name = new() { Text = "origin", Width = 180, Anchor = AnchorStyles.Left };

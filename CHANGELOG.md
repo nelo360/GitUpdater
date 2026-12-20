@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Se pueden revertir uno o varios commits desde «Ver historial y README»: se anulan con commits nuevos, sin borrar historial.
 - El explorador de archivos se abre también desde el menú Herramientas.
 - Los remotos indican en qué servidor están (GitHub, GitLab…), en la lista, el panel de abajo, al subir y al configurarlos.
 

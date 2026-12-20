@@ -3,7 +3,7 @@ using GitUpdater.Core;
 
 namespace GitUpdater.App;
 
-/// <summary>Para leer el README y el historial de un repositorio. Solo consulta: no cambia nada.</summary>
+/// <summary>El README y el historial de un repositorio. Lo único que cambia es revertir commits, y solo si es del equipo.</summary>
 public sealed class BrowseForm : ThemedForm
 {
     private readonly RepoBrowser _repo;
@@ -11,11 +11,12 @@ public sealed class BrowseForm : ThemedForm
     private readonly ComboBox _branch = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 260 };
     private readonly Button _refresh = new() { Text = "Consultar el servidor", AutoSize = true, Padding = new Padding(8, 0, 8, 0) };
     private readonly Button _changes = new() { Text = "Abrir el commit", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
+    private readonly Button _revert = new() { Text = "Revertir…", AutoSize = true, Dock = DockStyle.Right, Padding = new Padding(8, 0, 8, 0) };
     private readonly Button _clone = new() { Text = "Clonar a mi equipo…", AutoSize = true, Padding = new Padding(8, 0, 8, 0), Visible = false };
     private readonly TextBox _search = new() { Width = 260, PlaceholderText = "Buscar en mensaje, autor o hash…" };
     private readonly TabControl _tabs = new() { Dock = DockStyle.Fill };
     private readonly RichTextBox _readme = new() { Dock = DockStyle.Fill, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, DetectUrls = true };
-    private readonly ListView _list = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, MultiSelect = false, VirtualMode = true };
+    private readonly ListView _list = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, HideSelection = false, VirtualMode = true };
     private readonly TextBox _detail = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false, BackColor = SystemColors.Window, Font = new Font("Consolas", 9.5f) };
     private readonly Label _status = new() { Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(6, 0, 0, 0), AutoEllipsis = true };
     private readonly TabPage _historyPage = new("Historial");
@@ -34,6 +35,10 @@ public sealed class BrowseForm : ThemedForm
     {
         set { _cloneTo = value; _clone.Visible = value is not null && _repo.Url is not null; }
     }
+
+    /// <summary>Se llama después de revertir, para que la lista principal se ponga al día.</summary>
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    public Action<string>? Reverted { get; set; }
 
     /// <summary>Termina cuando se ha cargado lo que se pidió al abrir la ventana.</summary>
     public Task Loading { get; private set; } = Task.CompletedTask;
@@ -67,6 +72,16 @@ public sealed class BrowseForm : ThemedForm
         _search.Dock = DockStyle.Left;
         searchBar.Controls.Add(_search);
         searchBar.Controls.Add(_changes);
+        // Explorando una dirección no hay rama propia en la que revertir.
+        if (repo.Url is null)
+        {
+            searchBar.Controls.Add(_revert);
+            var menu = new ContextMenuStrip();
+            menu.Items.Add("Revertir…", null, async (_, _) => await RevertAsync());
+            menu.Opening += (_, e) => e.Cancel = _list.SelectedIndices.Count == 0;
+            _list.ContextMenuStrip = menu;
+        }
+        _revert.Click += async (_, _) => await RevertAsync();
         _historyPage.Controls.Add(split);
         _historyPage.Controls.Add(searchBar);
         _historyPage.HandleCreated += (_, _) => split.SplitterDistance = Math.Max(100, split.Height * 3 / 5);
@@ -205,6 +220,46 @@ public sealed class BrowseForm : ThemedForm
             _detail.Text = text.ReplaceLineEndings(Environment.NewLine);
         }
         catch (OperationCanceledException) { }
+    }
+
+    private async Task RevertAsync()
+    {
+        if (_list.SelectedIndices.Count == 0 || !_revert.Enabled) return;
+        var hashes = _list.SelectedIndices.Cast<int>().Select(i => _shown[i].Hash).ToList();
+        var manager = new RefManager(_repo.Runner, _repo.Folder);
+        _revert.Enabled = false;
+        try
+        {
+            var preview = await manager.PreviewRevertAsync(hashes, _closing.Token);
+            if (IsDisposed) return;
+            if (preview.Problem is { } why) { DialogKit.Warn(this, why); return; }
+
+            using var dialog = new RevertDialog(Shell.Name(_repo.Folder), preview);
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+            // Sin cancelación: cerrar la ventana a media operación dejaría la reversión a medias.
+            UseWaitCursor = true;
+            var outcome = await manager.RevertAsync(hashes, dialog.Single);
+            if (outcome.Ok) ActivityLog.Success("acción", $"✓ Revertir ({Shell.Name(_repo.Folder)}). {outcome.Message}");
+            else ActivityLog.Warning("acción", $"✗ Revertir ({Shell.Name(_repo.Folder)}). {outcome.Message}");
+            Reverted?.Invoke(_repo.Folder);
+            if (IsDisposed) return;
+            UseWaitCursor = false;
+            DialogKit.Warn(this, outcome.Message);
+            if (!outcome.Ok) return;
+
+            // Los commits nuevos están en la rama local, que puede no ser la que se está mirando.
+            if (_branch.Items.Contains(preview.Branch) && preview.Branch != _branch.SelectedItem as string)
+            {
+                _fillingBranches = true;
+                _branch.SelectedItem = preview.Branch;
+                _fillingBranches = false;
+            }
+            Loading = LoadAsync(fetch: false);
+        }
+        catch (OperationCanceledException) { /* se cerró la ventana */ }
+        catch (Exception ex) { if (!IsDisposed) DialogKit.Warn(this, ex.Message); }
+        finally { if (!IsDisposed) { _revert.Enabled = true; UseWaitCursor = false; } }
     }
 
     private CommitRef? SelectedCommit =>
