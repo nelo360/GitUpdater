@@ -27,6 +27,8 @@ Al pulsar **Actualizar ahora**, si quedan commits sin subir se enseña la lista 
 
 La columna **Repositorio** enseña el nombre de la carpeta; si dos se llaman igual, se añade la carpeta que los contiene. La ruta completa se quita o se pone en **Ver > Mostrar ruta**, y siempre está en el panel de abajo.
 
+**Progreso de cada repositorio.** Mientras se trabaja con uno, su celda **Estado** hace de barra: dice qué está haciendo y, al bajar o subir, por qué porcentaje va (cuando no se sabe, la barra se mueve). En una ejecución, los que aún no han empezado salen **En espera**. La barra de arriba sigue siendo el total.
+
 **Qué columnas se ven.** Con el botón derecho sobre la cabecera (o en **Ver > Columnas**) eliges cuáles salen, y se recuerdan. Además de las de siempre hay seis opcionales: **Servidor** (GitHub, GitLab…), **Sin guardar** (archivos con cambios sin commit), **Otras ramas** (commits por subir en ramas que no son la actual), **Carpeta** (la que contiene el repositorio), **Último commit** (fecha y asunto) y **Último tag**. «Restablecer las columnas visibles» vuelve a las de serie. Se pueden ordenar pulsando la cabecera y arrastrar para cambiarlas de sitio. Las nuevas se rellenan en la siguiente comprobación.
 
 Al **dejar el ratón** sobre el nombre, la ruta o la rama sale el servidor, el proyecto, si es público o privado y si conecta por HTTPS o SSH, sin tener que seleccionar nada. El panel de abajo enseña lo mismo del repositorio seleccionado.

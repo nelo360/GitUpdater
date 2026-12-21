@@ -1,5 +1,10 @@
 # Cambios
 
+## Sin publicar
+
+- Cada repositorio enseña su avance en la celda Estado (con porcentaje al bajar y subir), y la lista ya no se vacía al actualizar.
+- Las columnas de la lista se pueden dejar del ancho que se quiera, también Estado, Ruta, Detalle y Avisos.
+
 ## 0.2.3
 
 - Columnas opcionales en la lista (clic derecho en la cabecera o Ver > Columnas): servidor, archivos sin guardar, commits por subir en otras ramas, carpeta, último commit y último tag.

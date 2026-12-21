@@ -48,6 +48,10 @@ public sealed class MainForm : ThemedForm
     // Servidor, visibilidad y protocolo de cada remoto: se piden al elegir un repositorio o dejar el ratón encima.
     private readonly Dictionary<string, List<RemoteInfo>?> _remoteInfo = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, Visibility?> _seen = new();
+    // La celda «Estado» hace de barra de progreso mientras se trabaja con su repositorio.
+    private readonly System.Windows.Forms.Timer _activityTick = new() { Interval = 50 };
+    private int _activityPhase;
+    private bool _wasActive;
     private readonly ToolTip _peek = new();
     private readonly System.Windows.Forms.Timer _peekDelay = new() { Interval = 450 };
     private RepoResult? _hovered;
@@ -185,17 +189,47 @@ public sealed class MainForm : ThemedForm
 
         foreach (DataGridViewColumn column in _grid.Columns)
         {
+            // Las que se estiran al principio se restauran después, en ReleaseColumns.
+            if (column.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill) continue;
             if (!s.ColumnWidths.TryGetValue(column.Name, out var width) || width <= 0) continue;
-            // Las columnas que se estiran guardan su proporción; las fijas, su ancho.
-            if (column.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill) column.FillWeight = Math.Min(width, 1000);
-            else column.Width = (int)Math.Clamp(width, 30, 2000);
+            column.Width = (int)Math.Clamp(width, column.MinimumWidth, 2000);
         }
+    }
+
+    // Ruta, Detalle y Avisos se guardan aparte: antes se guardaba su proporción con el nombre a secas.
+    private static bool Stretches(string column) => column is "Repo" or "Detalle" or "Avisos";
+
+    private static string WidthKey(string column) => Stretches(column) ? column + "#px" : column;
+
+    /// <summary>
+    /// Al mostrarse la ventana, las columnas que se han repartido el sitio libre pasan a tener un ancho propio:
+    /// mientras se estiran solas, no hay forma de dejarlas como uno quiere.
+    /// </summary>
+    private void ReleaseColumns()
+    {
+        var stretched = _grid.Columns.Cast<DataGridViewColumn>().Where(c => c.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill)
+            .Select(c => (Column: c, c.Width)).ToList(); // los anchos se leen antes de soltar ninguna
+        foreach (var (column, shared) in stretched)
+        {
+            column.AutoSizeMode = DataGridViewAutoSizeColumnMode.None;
+            column.MinimumWidth = 20;
+            column.Width = _c.Settings.ColumnWidths.TryGetValue(WidthKey(column.Name), out var width) && width > 0
+                ? (int)Math.Clamp(width, 20, 2000) : shared;
+        }
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        ReleaseColumns();
     }
 
     private void SaveLayout()
     {
-        var columns = _grid.Columns.Cast<DataGridViewColumn>().ToDictionary(c => c.Name,
-            c => c.AutoSizeMode == DataGridViewAutoSizeColumnMode.Fill ? c.FillWeight : c.Width);
+        // Si la ventana no se ha llegado a mostrar, las que se estiran conservan lo que ya había guardado.
+        var columns = _c.Settings.ColumnWidths.Where(p => p.Key.EndsWith("#px")).ToDictionary(p => p.Key, p => p.Value);
+        foreach (DataGridViewColumn c in _grid.Columns)
+            if (c.AutoSizeMode != DataGridViewAutoSizeColumnMode.Fill) columns[WidthKey(c.Name)] = c.Width;
         var size = WindowState == FormWindowState.Normal ? Size : RestoreBounds.Size;
         _c.SaveLayout(size, WindowState == FormWindowState.Maximized, columns, _detailPanel.Height, _console.Height);
     }
@@ -223,7 +257,7 @@ public sealed class MainForm : ThemedForm
         _grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
 
         var center = new DataGridViewCellStyle { Alignment = DataGridViewContentAlignment.MiddleCenter };
-        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 160, MinimumWidth = 160 });
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Estado", HeaderText = "Estado", Width = 160 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Repo", HeaderText = "Ruta", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill, FillWeight = 38, MinimumWidth = 90 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Rama", HeaderText = "Rama", Width = 110 });
         _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "Subir", HeaderText = "Por subir", Width = 66, DefaultCellStyle = center, HeaderCell = { ToolTipText = "Commits locales que el servidor aún no tiene" } });
@@ -583,6 +617,19 @@ public sealed class MainForm : ThemedForm
             ShowPeek();
         };
         Disposed += (_, _) => { _peekDelay.Dispose(); _peek.Dispose(); };
+        // Sin doble búfer, repintar la columna varias veces por segundo parpadea.
+        typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(_grid, true);
+        _grid.CellPainting += PaintActivity;
+        _activityTick.Tick += (_, _) =>
+        {
+            var active = RepoActivity.Any;
+            if (!active && !_wasActive) return;
+            _wasActive = active;
+            _activityPhase = (_activityPhase + 25) % 1000;
+            _grid.InvalidateColumn(_grid.Columns["Estado"]!.Index);
+        };
+        _activityTick.Start();
+        Disposed += (_, _) => _activityTick.Dispose();
         // Al agrandar la consola se respeta el detalle y queda sitio para algunas filas.
         _consoleSplitter.MouseDown += (_, _) => _consoleSplitter.MinExtra = _detailPanel.Height + 150;
         Menus.Attach(_history, menu => { if (_history.SelectedItems.Count > 0) menu.Copy("Copiar el detalle", _historyDetail.Text); });
@@ -592,9 +639,6 @@ public sealed class MainForm : ThemedForm
 
         _c.RunStarted += (_, _) =>
         {
-            _grid.Rows.Clear();
-            _detail.Clear();
-            _changes.Visible = false;
             _bar.Value = 0;
             _bar.Visible = true;
             SetRunningState(true);
@@ -604,7 +648,7 @@ public sealed class MainForm : ThemedForm
         {
             _bar.Maximum = Math.Max(1, p.Total);
             _bar.Value = Math.Min(p.Done, _bar.Maximum);
-            if (p.Last is not null && Passes(p.Last)) AddRow(p.Last);
+            if (p.Last is not null) ShowResult(p.Last);
             _status.Text = $"Trabajando… {p.Done} de {p.Total}";
         };
         _c.RunFinished += (_, _) => { FinishRun(); ReloadHistory(); };
@@ -691,10 +735,20 @@ public sealed class MainForm : ThemedForm
         ShowDetail();
     }
 
-    private void AddRow(RepoResult r)
+    private void AddRow(RepoResult r) => SetRow(_grid.Rows[_grid.Rows.Add()], r);
+
+    /// <summary>Un repositorio recién revisado: su fila se actualiza donde está, sin vaciar la lista.</summary>
+    private void ShowResult(RepoResult r)
+    {
+        var row = _grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(x => x.Tag is RepoResult old && old.Path.Equals(r.Path, StringComparison.OrdinalIgnoreCase));
+        if (row is not null) SetRow(row, r);
+        else if (Passes(r)) AddRow(r);
+    }
+
+    private void SetRow(DataGridViewRow row, RepoResult r)
     {
         var firstLine = r.Detail.Split('\n')[0].Trim();
-        var i = _grid.Rows.Add(
+        row.SetValues(
             r.ListLabel, Shell.Shorten(r.Path), r.Remotes.Count > 1 ? $"{r.Branch} · {string.Join(" + ", r.Remotes.Select(x => RemoteUrl.Server(x.Url)))}" : r.Branch,
             r.Ahead > 0 ? "↑ " + r.Ahead : "", r.Behind > 0 ? "↓ " + r.Behind : "",
             r.PulledAt?.ToString(DateFormat) ?? "", firstLine, string.Join(" · ", r.Notes),
@@ -706,7 +760,6 @@ public sealed class MainForm : ThemedForm
             Path.GetFileName(Path.GetDirectoryName(r.Path.TrimEnd('\\', '/'))) ?? "",
             r.LastCommitAt is { } last ? last.ToString(DateFormat) + "  " + r.LastCommitSubject : "",
             r.LastTag);
-        var row = _grid.Rows[i];
         row.Tag = r;
         row.Cells[NameColumn].Style.Font = _nameFont ??= new Font(_grid.Font, FontStyle.Bold);
         if (_c.Settings.ColorRows)
@@ -719,6 +772,33 @@ public sealed class MainForm : ThemedForm
         var plain = Theming.Current.Key == Themes.Light;
         row.DefaultCellStyle.SelectionBackColor = plain ? SystemColors.Highlight : Theming.Of(Theming.Current.Selection);
         row.DefaultCellStyle.SelectionForeColor = plain ? SystemColors.HighlightText : Theming.Of(Theming.Current.SelectionText);
+    }
+
+    private void PaintActivity(object? sender, DataGridViewCellPaintingEventArgs e)
+    {
+        if (e.RowIndex < 0 || e.ColumnIndex < 0 || _grid.Columns[e.ColumnIndex].Name != "Estado"
+            || _grid.Rows[e.RowIndex].Tag is not RepoResult r || RepoActivity.Get(r.Path) is not { } activity
+            || e.Graphics is not { } g || e.CellStyle is not { } style) return;
+
+        e.Paint(e.CellBounds, DataGridViewPaintParts.All & ~DataGridViewPaintParts.ContentForeground);
+        var selected = e.State.HasFlag(DataGridViewElementStates.Selected);
+        var area = Rectangle.Inflate(e.CellBounds, -3, -3);
+        if (!activity.Waiting && area.Width > 0)
+        {
+            var color = selected ? style.SelectionForeColor : Theming.Current.Key == Themes.Light ? SystemColors.Highlight : Theming.Of(Theming.Current.Link);
+            using var fill = new SolidBrush(Color.FromArgb(selected ? 70 : 100, color));
+            if (activity.Percent is { } percent) g.FillRectangle(fill, area.X, area.Y, area.Width * percent / 100, area.Height);
+            else
+            {
+                // Sin porcentaje, un bloque que va pasando.
+                var width = Math.Max(16, area.Width / 3);
+                var x = area.X + (area.Width + width) * _activityPhase / 1000 - width;
+                g.FillRectangle(fill, Rectangle.Intersect(area, new Rectangle(x, area.Y, width, area.Height)));
+            }
+        }
+        TextRenderer.DrawText(g, activity.Text, style.Font ?? _grid.Font, Rectangle.Inflate(e.CellBounds, -4, 0),
+            selected ? style.SelectionForeColor : style.ForeColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        e.Handled = true;
     }
 
     /// <summary>Los resultados de todas las filas seleccionadas.</summary>

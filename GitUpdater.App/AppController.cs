@@ -179,7 +179,9 @@ public sealed class AppController
         }
         catch (OperationCanceledException)
         {
-            lock (_gate) Results = _live.OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            // Los que no han llegado a revisarse se quedan como estaban.
+            lock (_gate) Results = _live.Concat(Results.Where(old => !_live.Any(r => r.Path.Equals(old.Path, StringComparison.OrdinalIgnoreCase))))
+                .OrderBy(r => r.Path, StringComparer.OrdinalIgnoreCase).ToList();
             RunCancelled?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
@@ -202,6 +204,7 @@ public sealed class AppController
     /// <summary>Hace pull de un solo repositorio y refresca su fila.</summary>
     public async Task<RepoResult?> RecheckAsync(string path, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Actualizando");
         var u = Updater();
         if (u is null) return null;
         var fresh = await u.UpdateAsync(path, ct);
@@ -212,6 +215,7 @@ public sealed class AppController
     /// <summary>Consulta el servidor (sin hacer pull) para un solo repositorio y refresca su fila.</summary>
     public async Task<RepoResult?> CheckRepoAsync(string path, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Comprobando");
         var u = Updater();
         if (u is null) return null;
         var fresh = await u.CheckAsync(path, ct);
@@ -221,6 +225,7 @@ public sealed class AppController
 
     public async Task<ActionOutcome> StashAndPullAsync(string path, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Guardando y bajando");
         var git = Git;
         var u = Updater();
         if (git is null || u is null) return new(false, "No se encuentra git.");
@@ -232,6 +237,7 @@ public sealed class AppController
 
     public async Task<ActionOutcome> MergeAsync(string path, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Fusionando");
         var git = Git;
         var u = Updater();
         if (git is null || u is null) return new(false, "No se encuentra git.");
@@ -247,6 +253,7 @@ public sealed class AppController
     /// <summary>Sube la rama actual (push normal, nunca forzado) y refresca la fila con una comprobación.</summary>
     public async Task<ActionOutcome> PushAsync(string path, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Subiendo");
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
         var outcome = await u.PushAsync(path, ct);
@@ -257,6 +264,7 @@ public sealed class AppController
     /// <summary>Sube a los remotos elegidos (repositorios con varios) y refresca la fila.</summary>
     public async Task<ActionOutcome> PushToAsync(string path, IReadOnlyList<string> remotes, CancellationToken ct = default)
     {
+        using var activity = RepoActivity.Begin(path, "Subiendo");
         var u = Updater();
         if (u is null) return new(false, "No se encuentra git.");
         var outcome = await u.PushToAsync(path, remotes, ct);

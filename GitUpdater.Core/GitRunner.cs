@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace GitUpdater.Core;
 
@@ -110,6 +111,10 @@ public sealed class GitRunner
         psi.ArgumentList.Add("-c");
         psi.ArgumentList.Add("core.quotepath=false");
         foreach (var a in args) psi.ArgumentList.Add(a);
+        // Si la lista está enseñando el avance de este repositorio, se le pide a git que lo vaya contando.
+        var verbAt = RepoActivity.IsRunning(repo) ? TransferVerbAt(psi.ArgumentList) : -1;
+        var progress = verbAt >= 0;
+        if (progress) psi.ArgumentList.Insert(verbAt + 1, "--progress");
 
         psi.Environment["LC_ALL"] = "C"; // mensajes de git en inglés para poder interpretarlos
         foreach (var (key, value) in env ?? new Dictionary<string, string>()) psi.Environment[key] = value;
@@ -153,6 +158,13 @@ public sealed class GitRunner
         p.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
+            // Las líneas de avance solo sirven para la barra: ni al registro ni al mensaje.
+            if (progress && ProgressLine.Match(e.Data) is { Success: true } step)
+            {
+                if (!step.Groups["remote"].Success && step.Groups["percent"].Success && PhaseLabel(step.Groups["phase"].Value) is { } label)
+                    RepoActivity.Report(repo, label, int.Parse(step.Groups["percent"].Value));
+                return;
+            }
             lock (gate) { all.AppendLine(e.Data); }
             LogLine(e.Data);
         };
@@ -187,6 +199,29 @@ public sealed class GitRunner
         Log(p.ExitCode == 0 ? level(LogLevel.Success) : level(LogLevel.Error),
             p.ExitCode == 0 ? $"✓ listo ({seconds:0.0} s)" : $"✗ código {p.ExitCode} ({seconds:0.0} s)");
         lock (gate) return new GitResult(p.ExitCode, stdout.ToString(), all.ToString());
+    }
+
+    private static readonly Regex ProgressLine = new(
+        @"^(?<remote>remote: )?(?<phase>Enumerating objects|Counting objects|Compressing objects|Receiving objects|Writing objects|Resolving deltas|Unpacking objects|Updating files):\s+((?<percent>\d+)%|\d+)");
+
+    private static string? PhaseLabel(string phase) => phase switch
+    {
+        "Receiving objects" or "Unpacking objects" => "Bajando",
+        "Writing objects" => "Subiendo",
+        "Resolving deltas" or "Updating files" => "Aplicando",
+        _ => null,
+    };
+
+    /// <summary>Dónde está «fetch», «pull» o «push» entre los argumentos (−1 si no es ninguno: «stash push» no cuenta).</summary>
+    private static int TransferVerbAt(IList<string> args)
+    {
+        for (var i = 0; i < args.Count; i++)
+        {
+            if (args[i] is "-c" or "-C") { i++; continue; }
+            if (args[i].StartsWith('-')) continue;
+            return args[i] is "fetch" or "pull" or "push" ? i : -1;
+        }
+        return -1;
     }
 
     private static bool SameFolder(string a, string b) =>

@@ -17,8 +17,12 @@ public static class UpdateRunner
         progress?.Report(new RunProgress(0, repos.Count, null));
 
         var updater = new RepoUpdater(git, settings);
-        Task<RepoResult> One(string repo, CancellationToken token) =>
-            mode == RunMode.Check ? updater.CheckAsync(repo, token) : updater.UpdateAsync(repo, token);
+        async Task<RepoResult> One(string repo, CancellationToken token)
+        {
+            using var activity = RepoActivity.Begin(repo, mode == RunMode.Check ? "Comprobando" : "Actualizando");
+            return await (mode == RunMode.Check ? updater.CheckAsync(repo, token) : updater.UpdateAsync(repo, token));
+        }
+        foreach (var repo in repos) RepoActivity.Queue(repo);
         var results = new RepoResult[repos.Count];
         var done = 0;
 
@@ -60,6 +64,10 @@ public static class UpdateRunner
         {
             ActivityLog.Warning(Source, $"⊘ Cancelado ({done} de {repos.Count} revisados).");
             throw;
+        }
+        finally
+        {
+            RepoActivity.ClearQueued();
         }
 
         var list = results.ToList();

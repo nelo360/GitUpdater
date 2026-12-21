@@ -57,6 +57,22 @@ static partial class Tests
         var tagged = await updater.CheckAsync(author);
         Check("y el último tag que alcanza la rama", tagged.LastTag == "v1.2.3" && tagged.LastCommitSubject == "quinto", tagged.LastTag);
 
+        Commit(author, "grande.txt", new string('x', 200_000), "sexto");
+        GitResult sent;
+        RepoActivity.State? during;
+        using (RepoActivity.Begin(author, "Subiendo"))
+        {
+            sent = await git.RunAsync(author, new[] { "push" });
+            during = RepoActivity.Get(author);
+        }
+        Check("al subir, git cuenta el avance", sent.Ok && during is { Percent: 100, Waiting: false }, $"{during} {sent.Message}");
+        Check("y esas líneas no ensucian el mensaje", !sent.Message.Contains('%'), sent.Message);
+        Check("al terminar ya no figura en marcha", RepoActivity.Get(author) is null);
+        RepoActivity.Queue(author);
+        Check("un repositorio en cola sale en espera", RepoActivity.Get(author)?.Text == "En espera");
+        RepoActivity.ClearQueued();
+        Check("y deja de estarlo al acabar la ejecución", RepoActivity.Get(author) is null);
+
         var rtf = MarkdownRtf.Convert("# A {b}\n\n**negrita** `x\\y` [web](https://example.com) <img src=x>\n\n```\n{\n```\n");
         Check("convierte el Markdown escapando las llaves", rtf.Contains(@"A \{b\}") && rtf.Contains(@"{\b negrita}") && rtf.Contains("https://example.com") && !rtf.Contains("<img"), rtf);
     }

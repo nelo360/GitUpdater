@@ -63,6 +63,20 @@ static class UiSnapshots
         Theming.Init(Environment.GetEnvironmentVariable("GITUPDATER_THEME") ?? "light"); // para revisar cada tema
         var controller = new AppController();
 
+        using (var busy = new MainForm(controller))
+        {
+            var rows = results.Select(r => r.Path).OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var path in rows) RepoActivity.Queue(path);
+            using var uploading = RepoActivity.Begin(rows[0], "Subiendo");
+            RepoActivity.Report(rows[0], "Subiendo", 62);
+            using var checking = RepoActivity.Begin(rows[1], "Comprobando");
+            using var downloading = RepoActivity.Begin(rows[2], "Bajando");
+            RepoActivity.Report(rows[2], "Bajando", 15);
+            Show(busy);
+            for (var i = 0; i < 12; i++) { Pump(); Thread.Sleep(50); }
+            Save(busy, Path.Combine(outDir, "1c-progreso.png"));
+        }
+        RepoActivity.ClearQueued();
         controller.Settings.HiddenColumns = new();
         using (var cols = new MainForm(controller))
         {
