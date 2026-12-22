@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.2.4
 
 - Cada repositorio enseña su avance en la celda Estado (con porcentaje al bajar y subir), y la lista ya no se vacía al actualizar.
 - Las columnas de la lista se pueden dejar del ancho que se quiera, también Estado, Ruta, Detalle y Avisos.
