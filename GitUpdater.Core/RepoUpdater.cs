@@ -38,12 +38,12 @@ public sealed class RepoUpdater
     // ── Actualizar y comprobar ───────────────────────────────────────────────────
 
     /// <summary>Hace pull (solo fast-forward).</summary>
-    public Task<RepoResult> UpdateAsync(string repo, CancellationToken ct = default) => SafeAsync(repo, ct, UpdateCoreAsync);
+    public Task<RepoResult> UpdateAsync(string repo, CancellationToken ct = default) => SafeAsync(repo, ct, UpdateCoreAsync, update: true);
 
     /// <summary>Consulta el servidor (fetch) y cuenta los commits por subir y por bajar, sin tocar la rama.</summary>
     public Task<RepoResult> CheckAsync(string repo, CancellationToken ct = default) => SafeAsync(repo, ct, CheckCoreAsync);
 
-    private async Task<RepoResult> SafeAsync(string repo, CancellationToken ct, Func<string, CancellationToken, Task<RepoResult>> core)
+    private async Task<RepoResult> SafeAsync(string repo, CancellationToken ct, Func<string, CancellationToken, Task<RepoResult>> core, bool update = false)
     {
         try
         {
@@ -52,6 +52,8 @@ public sealed class RepoUpdater
             result.PushedAt = await LastPushAsync(repo, ct);
             result.Remotes = await Remotes.StatesAsync(_git, _settings, repo, fetch: result.Status != RepoStatus.Error, ct);
             result.Servers = await Remotes.ServersAsync(_git, repo, ct);
+            var create = update && _settings.DownloadNewBranches && result.Status != RepoStatus.Error;
+            await NewBranchesAsync(repo, result, create, ct);
             await ReadLastAsync(repo, result, ct);
             if (result.SuggestedCommand.Length == 0) result.SuggestedCommand = Suggest(result);
             return result;
@@ -77,6 +79,70 @@ public sealed class RepoUpdater
         }
         var tag = await _git.RunAsync(repo, new[] { "describe", "--tags", "--abbrev=0" }, ct, silent: true);
         if (tag.Ok) result.LastTag = tag.Text.Trim();
+    }
+
+    /// <summary>Las ramas que GitUpdater ha creado, anotadas en la configuración de cada repositorio.</summary>
+    private const string CreatedKey = "gitupdater.branch";
+
+    /// <summary>
+    /// Avisa de las ramas que han aparecido en el servidor en los últimos 7 días y, con <paramref name="create"/>,
+    /// crea la rama local (sin cambiar a ella) y mantiene al día las que creó antes.
+    /// </summary>
+    private async Task NewBranchesAsync(string repo, RepoResult result, bool create, CancellationToken ct)
+    {
+        // La primera anotación de una rama remota es «storing head» cuando llegó con un fetch o un pull.
+        // Las que ya venían al clonar no tienen anotación, y las que subió uno mismo dicen «update by push».
+        var log = await Git(repo, ct, "log", "--walk-reflogs", "--date=unix", "--format=%gd%x1f%gs", "--remotes");
+        if (!log.Ok) return;
+
+        var first = new Dictionary<string, (long At, string How)>(StringComparer.Ordinal);
+        foreach (var line in log.Lines) // de la más reciente a la más antigua: se queda la última leída
+        {
+            var m = Regex.Match(line, @"^(?:refs/remotes/)?(.+)@\{(\d+)\}\u001f(.*)$");
+            if (m.Success) first[m.Groups[1].Value] = (long.Parse(m.Groups[2].Value), m.Groups[3].Value);
+        }
+
+        var created = (await Git(repo, ct, "config", "--get-all", CreatedKey)).Lines.ToHashSet(StringComparer.Ordinal);
+        var since = DateTimeOffset.UtcNow.AddDays(-7).ToUnixTimeSeconds();
+        var added = first.Where(f => f.Value.At >= since && f.Value.How.EndsWith("storing head") && !f.Key.EndsWith("/HEAD"))
+            .Select(f => f.Key).Order().ToList();
+        if (added.Count == 0 && created.Count == 0) return;
+
+        var local = (await Git(repo, ct, "for-each-ref", "--format=%(refname:short)", "refs/heads")).Lines.ToHashSet(StringComparer.Ordinal);
+        var downloaded = new List<string>();
+        var pending = new List<string>();
+        foreach (var remote in added)
+        {
+            var fromOrigin = remote.StartsWith("origin/", StringComparison.Ordinal);
+            var name = fromOrigin ? remote["origin/".Length..] : remote;
+            if (local.Contains(name))
+            {
+                if (created.Contains(name)) downloaded.Add(name);
+            }
+            else if (!created.Contains(name)) // si la creó y ya no está, la borró el usuario: no se repite
+            {
+                if (create && fromOrigin && (await Git(repo, ct, "branch", "--track", name, $"refs/remotes/{remote}")).Ok)
+                {
+                    await Git(repo, ct, "config", "--add", CreatedKey, name);
+                    downloaded.Add(name);
+                }
+                else pending.Add(name);
+            }
+        }
+
+        // Solo avanzan si no hay nada que mezclar; git no toca la rama en la que se está.
+        if (create)
+            foreach (var name in created.Where(local.Contains))
+                await Git(repo, ct, "fetch", "--no-prune", "--no-tags", "--no-write-fetch-head", ".", $"refs/remotes/origin/{name}:refs/heads/{name}");
+
+        Note("Rama nueva descargada", "ramas nuevas descargadas", downloaded);
+        Note("Rama nueva en el servidor", "ramas nuevas en el servidor", pending);
+
+        void Note(string one, string many, List<string> names)
+        {
+            if (names.Count == 0) return;
+            result.Warnings.Add((names.Count == 1 ? one : $"{names.Count} {many}") + ": " + string.Join(", ", names.Take(3)) + (names.Count > 3 ? "…" : ""));
+        }
     }
 
     /// <summary>

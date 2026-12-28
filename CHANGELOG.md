@@ -1,5 +1,9 @@
 # Cambios
 
+## 0.2.5
+
+- Al actualizar, las ramas nuevas del servidor se crean también en tu equipo, sin cambiar de rama, y se avisa. Se puede desactivar en Ajustes.
+
 ## 0.2.4
 
 - Cada repositorio enseña su avance en la celda Estado (con porcentaje al bajar y subir), y la lista ya no se vacía al actualizar.

@@ -117,6 +117,10 @@ Cada servidor (GitHub, GitLab…) guarda sus propias credenciales, así que pued
 
 En **Ajustes > Cuenta de git** puedes preferir HTTPS o SSH y cambiar los remotos. Cada dirección nueva se prueba antes; si falla, no se toca. Para SSH necesitas tu clave dada de alta en el servidor.
 
+## Ramas nuevas
+
+Cuando aparece una rama en el servidor, **Actualizar ahora** la crea en tu equipo sin cambiarte de rama, la avisa durante 7 días y la mantiene al día si no hay nada que mezclar. Si la borras, no vuelve a crearla. **Comprobar** solo avisa. Se desactiva en **Ajustes > Cuándo ejecutar**.
+
 ## Al apagar el PC
 
 Si GitUpdater está en la bandeja y quedan commits sin subir, detiene el apagado y enseña cuáles. En la pantalla de Windows puedes apagar de todos modos o cancelar. No sube nada por su cuenta. Se configura en **Ajustes > Cuándo ejecutar**.

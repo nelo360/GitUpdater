@@ -21,6 +21,7 @@ public sealed class SettingsForm : ThemedForm
     private readonly CheckBox _toolUpdates = new() { Text = "Avisar si hay versiones nuevas de git o .NET (se mira una vez al día)", AutoSize = true };
 #endif
     private readonly CheckBox _runOnStart = new() { Text = "Actualizar automáticamente al abrir GitUpdater", AutoSize = true };
+    private readonly CheckBox _newBranches = new() { Text = "Al actualizar, crear también las ramas nuevas del servidor", AutoSize = true };
     private readonly CheckBox _warnShutdown = new() { Text = "Al apagar o cerrar sesión, avisar si quedan commits sin subir", AutoSize = true };
     private readonly CheckBox _shutdownChanges = new() { Text = "Avisar también de los cambios sin commit", AutoSize = true, Margin = new Padding(22, 3, 3, 3) };
     private readonly NumericUpDown _interval = new() { Minimum = 0, Maximum = 168, Width = 60 };
@@ -321,6 +322,8 @@ public sealed class SettingsForm : ThemedForm
         flow.Controls.Add(Gap());
 #endif
         flow.Controls.Add(_toolUpdates);
+        flow.Controls.Add(Gap());
+        flow.Controls.Add(_newBranches);
         flow.Controls.Add(Gap());
         flow.Controls.Add(_warnShutdown);
         flow.Controls.Add(_shutdownChanges);
@@ -671,6 +674,7 @@ public sealed class SettingsForm : ThemedForm
         foreach (var a in DoubleClickActions.All) _doubleClick.Items.Add(a.Label);
         _doubleClick.SelectedIndex = Math.Max(0, DoubleClickActions.All.ToList().FindIndex(a => a.Key == _s.DoubleClick));
         _protocol.SelectedIndex = (int)_s.Protocol;
+        _newBranches.Checked = _s.DownloadNewBranches;
         _warnShutdown.Checked = _s.WarnOnShutdown;
         _shutdownChanges.Checked = _s.ShutdownIncludesChanges;
         _shutdownChanges.Enabled = _s.WarnOnShutdown;
@@ -713,6 +717,7 @@ public sealed class SettingsForm : ThemedForm
         _s.Notify = (NotifyMode)Math.Max(0, _notify.SelectedIndex);
         _s.DoubleClick = DoubleClickActions.All[Math.Max(0, _doubleClick.SelectedIndex)].Key;
         _s.Protocol = (RemoteProtocol)Math.Max(0, _protocol.SelectedIndex);
+        _s.DownloadNewBranches = _newBranches.Checked;
         _s.WarnOnShutdown = _warnShutdown.Checked;
         _s.ShutdownIncludesChanges = _shutdownChanges.Checked;
         _s.DirtyWarningThreshold = (int)_threshold.Value;

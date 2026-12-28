@@ -52,6 +52,9 @@ public sealed class AppSettings
     public bool WarnOnShutdown { get; set; } = true;
     public bool ShutdownIncludesChanges { get; set; }
 
+    /// <summary>Al actualizar, crear en local las ramas que aparezcan en el servidor.</summary>
+    public bool DownloadNewBranches { get; set; } = true;
+
     public RemoteProtocol Protocol { get; set; } = RemoteProtocol.Any;
 
     /// <summary>Colorear las filas de la lista según el estado.</summary>
@@ -144,6 +147,7 @@ public sealed class AppSettings
         Notify = Notify,
         WarnOnShutdown = WarnOnShutdown,
         ShutdownIncludesChanges = ShutdownIncludesChanges,
+        DownloadNewBranches = DownloadNewBranches,
         Protocol = Protocol,
         ColorRows = ColorRows,
         StatusColors = new Dictionary<string, string>(StatusColors),

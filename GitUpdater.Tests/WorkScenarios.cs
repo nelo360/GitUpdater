@@ -20,6 +20,7 @@ static partial class Tests
         await ProtocolScenarios(git);
         await PendingScenarios(git);
         await MonitorScenarios(git);
+        await NewBranchScenarios(git);
         await NewsScenarios(git);
         await DiffScenarios(git);
         await CommitSelectionScenarios(git);
@@ -382,6 +383,44 @@ static partial class Tests
         monitor.Resume();
         for (var i = 0; i < 100 && monitor.Current.Count > 0; i++) await Task.Delay(100);
         Check("si se cancela el apagado, se pone al día", monitor.Current.Count == 0);
+    }
+
+    static async Task NewBranchScenarios(GitRunner git)
+    {
+        Console.WriteLine("\nRamas nuevas en el servidor");
+        var origin = WorkRepo("ramas-origen");
+        G(origin, "branch", "de-antes");
+        var repo = Path.Combine(_base, "ramas-nuevas");
+        G(_base, "clone", "-q", new Uri(origin).AbsoluteUri, repo);
+        var updater = new RepoUpdater(git, new AppSettings());
+        static string News(RepoResult r) => r.Warnings.FirstOrDefault(w => w.Contains("en el servidor")) ?? "";
+
+        var r = await updater.CheckAsync(repo);
+        Check("las que ya venían al clonar no son nuevas", News(r) == "", News(r));
+
+        G(origin, "branch", "feature/otra");
+        r = await updater.CheckAsync(repo);
+        bool Has() => G(repo, "branch", "--list", "feature/otra").Contains("feature/otra");
+        Check("comprobar avisa de la rama que aparece, sin crearla", News(r) == "Rama nueva en el servidor: feature/otra" && !Has(), News(r));
+
+        r = await updater.UpdateAsync(repo);
+        Check("actualizar la crea siguiendo a la remota y lo dice", Has() && G(repo, "config", "branch.feature/otra.merge").Contains("refs/heads/feature/otra")
+              && r.Warnings.Contains("Rama nueva descargada: feature/otra"), string.Join(" | ", r.Warnings));
+        Check("sin cambiar de rama", G(repo, "branch", "--show-current").Trim() == "main");
+
+        G(origin, "switch", "-q", "feature/otra");
+        Commit(origin, "f.txt", "f\n", "sigue avanzando");
+        G(origin, "switch", "-q", "main");
+        await updater.UpdateAsync(repo);
+        Check("la mantiene al día", G(repo, "rev-parse", "feature/otra") == G(origin, "rev-parse", "feature/otra"));
+
+        G(repo, "branch", "-q", "-D", "feature/otra");
+        r = await updater.UpdateAsync(repo);
+        Check("si la borras no la vuelve a crear", !Has());
+
+        G(origin, "branch", "otra-mas");
+        r = await new RepoUpdater(git, new AppSettings { DownloadNewBranches = false }).UpdateAsync(repo);
+        Check("desactivado, solo avisa", News(r) == "Rama nueva en el servidor: otra-mas" && G(repo, "branch", "--list", "otra-mas").Trim() == "", News(r));
     }
 
     static async Task DiffScenarios(GitRunner git)
