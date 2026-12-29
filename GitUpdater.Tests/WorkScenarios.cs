@@ -318,6 +318,13 @@ static partial class Tests
         Check("interpreta las respuestas del servidor", SshKeys.Classify(1, "Hi ana! You've successfully authenticated") == SshTestResult.Ok
               && SshKeys.Classify(255, "git@github.com: Permission denied (publickey).") == SshTestResult.Denied
               && SshKeys.Classify(255, "Host key verification failed.") == SshTestResult.UnknownHost && SshKeys.Classify(255, "timeout") == SshTestResult.Failed);
+        var own = ssh.SshFor("");
+        var other = Path.Combine(folder, "otro ssh.exe");
+        File.WriteAllText(other, "");
+        var slashes = other.Replace('\\', '/');
+        Check("prueba con el ssh que usa git", own == Path.Combine(SshKeys.FindTools(git.Executable)!, "ssh.exe")
+              && ssh.SshFor($"\"{slashes}\" -o BatchMode=yes") == other && ssh.SshFor($"'/{slashes[0]}{slashes[2..^4]}' -v") == other
+              && ssh.SshFor("ssh -i clave") == own && ssh.SshFor("C:/no/existe/ssh.exe") == own);
 
         Console.WriteLine("\nActualizador interno");
         var release = AppUpdate.Parse("""

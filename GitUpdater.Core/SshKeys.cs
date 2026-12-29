@@ -28,7 +28,7 @@ public sealed class SshKeys
 
     private readonly string _tools;
 
-    /// <param name="toolsDirectory">Carpeta de ssh y ssh-keygen (la de git, para probar con el mismo ssh que usa git).</param>
+    /// <param name="toolsDirectory">Carpeta de ssh y ssh-keygen: la de git, salvo que git tenga configurado otro ssh.</param>
     public SshKeys(string directory, string toolsDirectory)
     {
         Directory = directory;
@@ -38,7 +38,21 @@ public sealed class SshKeys
     public string Directory { get; }
     public string ConfigPath => Path.Combine(Directory, "config");
     public string Keygen => Path.Combine(_tools, "ssh-keygen.exe");
-    public string Ssh => Path.Combine(_tools, "ssh.exe");
+
+    /// <summary>
+    /// El ssh que usa git: el de <c>core.sshCommand</c> si es una ruta, o el que trae. No da igual cuál:
+    /// solo el de Windows ve las claves que recuerda el agente de Windows.
+    /// </summary>
+    public string SshFor(string? sshCommand)
+    {
+        var m = Regex.Match(sshCommand ?? "", """^\s*(?:"([^"]+)"|'([^']+)'|(\S+))""");
+        var exe = m.Groups[1].Value + m.Groups[2].Value + m.Groups[3].Value;
+        // git lo ejecuta con su sh, que admite también /c/Windows/…
+        exe = Regex.Replace(exe, "^/([A-Za-z])/", "$1:/");
+        if (!Path.IsPathFullyQualified(exe)) return Path.Combine(_tools, "ssh.exe");
+        exe = Path.GetFullPath(exe);
+        return File.Exists(exe) ? exe : File.Exists(exe + ".exe") ? exe + ".exe" : Path.Combine(_tools, "ssh.exe");
+    }
 
     public static string DefaultDirectory => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".ssh");
     public static string WindowsTools => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "OpenSSH");
@@ -127,11 +141,13 @@ public sealed class SshKeys
         return exitCode == 0 ? SshTestResult.Ok : SshTestResult.Failed;
     }
 
-    public async Task<(SshTestResult Result, string Output)> TestAsync(string host, string user, string keyPath, CancellationToken ct = default)
+    /// <param name="ssh">El ssh con el que probar (ver <see cref="SshFor"/>).</param>
+    public static async Task<(SshTestResult Result, string Output)> TestAsync(string ssh, string host, string user, string keyPath, CancellationToken ct = default)
     {
         if (!IsValidHost(host) || !IsValidHost(user)) return (SshTestResult.Failed, "Servidor no válido.");
-        var psi = new ProcessStartInfo(Ssh) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
-        foreach (var a in new[] { "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-i", keyPath, $"{user}@{host}" }) psi.ArgumentList.Add(a);
+        var psi = new ProcessStartInfo(ssh) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        // IdentitiesOnly: que no valga otra clave que tenga el agente en lugar de la elegida.
+        foreach (var a in new[] { "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", "-o", "IdentitiesOnly=yes", "-i", keyPath, $"{user}@{host}" }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var output = p.StandardOutput.ReadToEndAsync(ct);
         var error = p.StandardError.ReadToEndAsync(ct);

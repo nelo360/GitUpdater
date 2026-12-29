@@ -145,7 +145,10 @@ public sealed class SshKeysForm : ThemedForm
         _test.Enabled = false;
         try
         {
-            var (result, output) = await _ssh.TestAsync(Host, Server.User, key.PrivatePath);
+            var command = Environment.GetEnvironmentVariable("GIT_SSH_COMMAND");
+            if (string.IsNullOrWhiteSpace(command) && _c.Account is { } account) command = await account.GetGlobalAsync("core.sshCommand");
+            var ssh = _ssh.SshFor(command);
+            var (result, output) = await SshKeys.TestAsync(ssh, Host, Server.User, key.PrivatePath);
             switch (result)
             {
                 case SshTestResult.Ok:
@@ -159,7 +162,7 @@ public sealed class SshKeysForm : ThemedForm
                     if (MessageBox.Show(this, $"Es la primera vez que te conectas a {Host}. Se abrirá una ventana con su huella: compárala con la que publica el servidor y escribe «yes» solo si coincide.\n\n¿Abrirla?",
                             "Servidor nuevo", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
                     {
-                        using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/k \"\"{_ssh.Ssh}\" -T {Server.User}@{Host}\"") { UseShellExecute = true })!;
+                        using var p = Process.Start(new ProcessStartInfo("cmd.exe", $"/k \"\"{ssh}\" -T {Server.User}@{Host}\"") { UseShellExecute = true })!;
                         Say("Cuando la hayas aceptado, cierra esa ventana y vuelve a probar.", true);
                     }
                     else Say("Sin aceptar el servidor no se puede conectar.", false);
